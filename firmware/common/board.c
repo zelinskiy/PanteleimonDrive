@@ -72,7 +72,10 @@ void link_init(void)
     usart_init(USART2, 921600, (1u << 8) | (1u << 9), 38);
 }
 
-void link_write(const uint8_t *data, size_t len) { usart_write(USART2, data, len); }
+void link_write(const uint8_t *data, size_t len) 
+{ 
+    usart_write(USART2, data, len); 
+}
 
 size_t link_read(uint8_t *data, size_t cap)
 {
