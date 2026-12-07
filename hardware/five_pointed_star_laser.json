@@ -1,0 +1,125 @@
+{
+ "app": "optics2d",
+ "version": 1,
+ "elements": [
+  {
+   "id": "enfytvyw",
+   "type": "pulsedlaser",
+   "x": 666.6018199138723,
+   "y": 478.7114894253985,
+   "rot": 215,
+   "label": "",
+   "showLabel": false,
+   "params": {
+    "wavelength": 920,
+    "avgPowerW": 0.1,
+    "beamMode": "beam",
+    "beamWidth": 3,
+    "repRateMHz": 80,
+    "pulsePhaseNs": 0,
+    "transformLimited": true,
+    "pulseWidthFs": 150,
+    "pulseShape": "gauss",
+    "bandwidth": 5,
+    "inputChirp": "positive",
+    "chirpGddFs2": 0,
+    "pol": 0,
+    "autoColor": true,
+    "color": "#e02020",
+    "showPulse": true,
+    "temporalMode": "pulsed",
+    "housingLength": 92,
+    "housingHeight": 34,
+    "housingColor": "#3a3f46",
+    "interference": true
+   }
+  },
+  {
+   "id": "emercb6n",
+   "type": "mirror",
+   "x": 157.9007568359375,
+   "y": 118.93131256103516,
+   "rot": 25,
+   "label": "",
+   "showLabel": false,
+   "params": {
+    "length": 25.4,
+    "refl": 99,
+    "showTransmitted": false
+   }
+  },
+  {
+   "id": "ew7mngnh",
+   "type": "mirror",
+   "x": 163.39694213867188,
+   "y": 442.6717529296875,
+   "rot": 330,
+   "label": "",
+   "showLabel": false,
+   "params": {
+    "length": 25.4,
+    "refl": 100,
+    "showTransmitted": false
+   }
+  },
+  {
+   "id": "e0h2prbw",
+   "type": "detector",
+   "x": 585.9014664058329,
+   "y": 481.2274773482276,
+   "rot": 90,
+   "label": "",
+   "showLabel": false,
+   "params": {
+    "aperture": 26,
+    "timeSpanNs": 0,
+    "timeOffsetNs": 0,
+    "sync": false,
+    "riseTimeNs": 1
+   }
+  },
+  {
+   "id": "e3srjgqr",
+   "type": "mirror",
+   "x": 675,
+   "y": 258.51141357421875,
+   "rot": 178,
+   "label": "",
+   "showLabel": false,
+   "params": {
+    "length": 25.4,
+    "refl": 100,
+    "showTransmitted": false
+   }
+  },
+  {
+   "id": "etpu5f77",
+   "type": "figureframe",
+   "x": 417.5,
+   "y": 280,
+   "rot": 0,
+   "label": "",
+   "showLabel": false,
+   "params": {
+    "w": 535,
+    "h": 350,
+    "background": "transparent"
+   }
+  },
+  {
+   "id": "eqo91x8x",
+   "type": "mirror",
+   "x": 550,
+   "y": 100,
+   "rot": 112,
+   "label": "",
+   "showLabel": false,
+   "params": {
+    "length": 25.4,
+    "refl": 100,
+    "showTransmitted": false
+   }
+  }
+ ],
+ "beams": []
+}
