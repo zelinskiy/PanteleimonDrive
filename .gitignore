@@ -1,1 +1,88 @@
+# --- Build output (CMake / arm-none-eabi) ---
 build/
+/build-*/
+cmake-build-*/
+out/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+compile_commands.json
+*.o
+*.obj
+*.d
+*.a
+*.map
+*.lst
+*.bin
+*.hex
+*.srec
+# Firmware images are ignored everywhere EXCEPT prebuilt/ (used by README + renode/panteleimon.resc)
+*.elf
+!/prebuilt/*.elf
+
+# --- Renode / Robot Framework output ---
+log.html
+report.html
+output.xml
+robot_output.xml
+robot_*.xml
+selenium-screenshot-*.png
+snapshots/
+renode.log
+*.log
+*.save
+
+# --- Python caches (hardware/kicad/tools, scripts) ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# --- KiCad ---
+*-backups/
+*.kicad_prl
+fp-info-cache
+_autosave-*
+*.kicad_sch-bak
+*.kicad_pcb-bak
+*.kicad_pro-bak
+*.bak
+*.lck
+*.net
+*.xml.bak
+*-cache.lib
+*-rescue.lib
+*-rescue.dcm
+*.sch-bak
+# generated KiCad exports (render from .kicad_sch / .kicad_pcb)
+hardware/kicad/gerbers/
+hardware/kicad/exports/
+hardware/kicad/*.drl
+hardware/kicad/*.gbr
+hardware/kicad/*-backups/
+hardware/kicad/*.csv
+
+# --- Editors / IDEs ---
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.swp
+*~
+# Digital IDE / EIDE / clangd / ccls caches
+.eide/
+.cache/
+.clangd/
+.ccls-cache/
+.settings/
+.cproject
+.project
+
+# --- OS files ---
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
