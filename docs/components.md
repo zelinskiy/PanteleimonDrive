@@ -19,38 +19,59 @@
     MAVLink forwarding, DroneCAN master for the BAY and the colour/identity
     logic of the lockers. Soft real-time only.
     Prototype: BeagleY-AI (TI AM67A: CAN-FD controllers, hardware H.264
-    encoder, MIPI-CSI); external CAN transceiver needed. Production candidate:
+    encoder, MIPI-CSI); external CAN transceiver (TCAN332, 3.3 V, TXD
+    dominant timeout). Interfaces: UART to AR (MAVLink, flow control), UART
+    to the lidar, I2C to the down ranger, USB to the LTE modem, MIPI-CSI to
+    the camera, I2S to the speaker amp, CAN to the bay, 4 GPIO for slot power
+    gating. Header pin assignment: TBD. Production candidate:
     i.MX8M Plus SoM (industrial temperature range). Raspberry Pi excluded
     (price).
   - AR:  ArduRover prebuilt controller. Owns driving, odometry, failsafe and
     the safety lights (see LGT). Not connected to the BAY buses. Also acts as
     watchdog for CC: resets CC when its heartbeat stops (mechanism TBD, e.g.
     a script or a reset line driven by an AR output).
-  - LTE: LTE/GNSS modem (4G for prototype, later 5G)
+    AR = Pixhawk 6C Mini. MAIN1/MAIN3 ThrottleLeft/Right, MAIN5/6 gimbal,
+    AUX1-4 wheel encoders, AUX5 LED string, AUX6 headlight (relay function).
+  - LTE: LTE/GNSS modem (4G for prototype, later 5G), USB to CC (Quectel
+    EC25 class). Its GNSS is not used for navigation.
   - GPS: GNSS module, mandatory (geofence and safe-return checks need
-    position; LTE positioning is not sufficient). RTK or vision/odometry
-    fallback for urban canyons: TBD
+    position; LTE positioning is not sufficient). Mast unit on AR GPS1
+    (ZED-F9P class, compass, safety switch and buzzer). RTK corrections:
+    NTRIP on CC -> MAVLink -> AR. Vision/odometry fallback for urban
+    canyons: TBD
   - CAM: Frontal camera (QVGA or VGA) -- face detection will be an overkill,
-    but reads QR codes (loading and handover mode, see BAY)
+    but reads QR codes (loading and handover mode, see BAY). MIPI CSI-2
+    camera on CC (IMX219 class, 2 lanes). CSI cable length is limited (FFC,
+    about 30 cm); longer run: GMSL/FPD-Link or USB camera (TBD).
   - GMB: Camera gimbal (fitted, reduces dead angles), driven by AR mount
     outputs
-  - LDR: Cheap 2D spinning lidar, front-mounted, on CC via UART. CC processes
+  - LDR: Cheap 2D spinning lidar (RPLIDAR C1 class), front-mounted, on CC via UART. CC processes
     it and feeds obstacle distances to AR (MAVLink).
-  - RNG: Cheap downward-facing ranger (curbs, drop-offs) on CC via I2C; CC
+  - RNG: Cheap downward-facing ranger (VL53L1X class ToF; curbs, drop-offs)
+    on CC via I2C; CC
     reports to AR.
   - USS: 4 front ultrasonic sensors directly on AR (stop path works without
     CC). I2C, one AR I2C port, a distinct address per sensor. Not the cheapest
-    Arduino-class modules.
+    Arduino-class modules: weatherproof MB7040 class, addresses 0x70-0x73.
   - DRV: 6 wheels, able to climb small curbs. Skid steer (turns in place in
-    narrow spaces): 6 motors, 3 per side, driven by AR (ThrottleLeft/Right).
+    narrow spaces): 6 x 12 V gearmotors with hall encoders, 3 per side in
+    parallel on one channel of a dual motor controller (Sabertooth 2x32
+    class, RC PWM input) driven by AR (ThrottleLeft/Right). Drive power from
+    the battery through the power module (PM02 class), not through the
+    dock OR-ing. Motor torque, gearing and controller current: TBD.
     Wheel encoders on the middle wheels, read by AR (odometry). Chassis and
     mount details in a separate discussion.
   - BAT: 4S LiFePO4 pack (12.8 V nominal, 10-14.6 V), integrated BMS that
     blocks charging below 0 degC. Main fuse (rating TBD, after the power
-    budget). Battery compartment heater: silicone heater pad fed from the bus
+    budget) and a manual service disconnect. Bus V_BUS = OR of battery and
+    dock input (LM74700-Q1 ideal-diode controllers with N-FETs); bulk
+    capacitor on V_BUS, value TBD (depends on the dock). Rails: buck to 5 V
+    (CC, LTE, lidar, LEDs, amp, ultrasonics), LDO 3.3 V (backplane logic,
+    ranger, encoders). Battery compartment heater: silicone heater pad fed from the bus
     (runs from the dock supply when docked), switched by the body node (BDY)
-    from an NTC on the pack, with a bimetal thermal cutoff as hardware
-    backstop. Waste heat cannot be used, and the locker Peltiers cannot be
+    from an NTC on the pack, with a bimetal thermal cutoff (KSD301, opens
+    at 45 degC) as hardware backstop. On below +5 degC, off at +15 degC.
+    Pad power TBD (pack size). Waste heat cannot be used, and the locker Peltiers cannot be
     counted on for this.
   - BAY: Array of modular lockers (separate component, up to 16 lockers)
   - HAT: Big hatch. Servo closes it (current telemetry for stall detection);
@@ -59,17 +80,28 @@
     hatch-closed sensor = reed switch with magnet, one input with pull-up and
     RC debounce. All on the body node (BDY).
   - BDY: Body node, a DroneCAN node with its own MCU on the CC bus (was the
-    hatch servo node). Hatch servo, hatch lock driver and closed sensor, lock
-    heater against icing, battery compartment heater, projector enable.
+    hatch servo node). Same platform as the locker module (STM32F103,
+    TCAN332, 3.3 V LDO from the bus), no terminator. Hatch servo (6 V BEC,
+    shunt + INA180 current monitor), hatch lock driver and closed sensor,
+    lock heater against icing, battery compartment heater, projector enable
+    and projector NTC.
+  - FAN: Cooling fan for heat rejection on the rover, not on the dock
+    (decided with the dock design). Powered from V_BUS (from the dock when
+    docked), 4-wire with PWM speed control and tach, plus an NTC. Not drawn
+    yet on the vehicle schematic; controller assumed to be the body node.
   - LGT: Signal lights and forward projector light. Safety lights (headlight,
     hazard) on AR outputs, so they work without CC (relay/servo outputs,
     NeoPixel/ProfiLED strings, Lua scripting; turn-signal logic needs a script,
-    to be verified). Comfort/status patterns (e.g. "arrived") from CC.
-    Projector: constant-current driver with thermal cutoff (NTC on the LED),
+    to be verified). Headlight: 12 V LED lamp with its own driver, low-side
+    MOSFET on AR AUX6. LED string: WS2812B on 5 V, data from AR AUX5 through
+    a 74AHCT1G125 level shifter. Comfort/status patterns (e.g. "arrived") from CC.
+    Projector: constant-current driver (AL8860 class buck, analog CTRL) with
+    thermal cutoff (NTC on the LED, read by the body node),
     no visible PWM flicker for the camera. Not a safety light: enabled by the
     body node (BDY) on request from CC. Legal requirements for lighting: TBD.
   - SPK: Speaker for signalling -- do we need voice/music or just a buzzer?
     (TBD). Also used for non-colour feedback (e.g. wrong package).
+    Drawn for now: MAX98357A I2S amp on CC, 4 ohm 3 W speaker, bridged output.
   - ESTOP: No separate hardware e-stop chain. Rely on the Pixhawk as far as
     possible: safety switch (on the GNSS mast unit, GPS1 port), disarm,
     failsafe and the motor emergency stop; remote stop over MAVLink. Lockers
@@ -107,15 +139,34 @@
     The serial-to-colour table is stored on the server, cached on CC.
     Exact slot configuration does not need to be known. Colour is always
     paired with a blink pattern (colour-blind users, sunlight).
-  - Electrical components per module: MCU + CAN transceiver (3.3 V, with TXD
-    dominant timeout, TI TCAN33x class, replaces the SN65HVD230), Peltier module
-    (cooled modules only, with hot/cold side temperature sensors), magnetic lock
-    (short impulse to open, locks automatically on closing), unidirectional
-    motor for closing (opening with a mechanical spring), door/latch sense
-    switch actuated by the latch bolt ("closed" means "locked", verified when
-    locking), signal RGB LED, 13.56 MHz HF/NFC reader.
-  - Hot-swap connector, 7 pins: CAN_H, CAN_L, V+ x2, GND x2, PRESENT
-    (shortest pin, breaks first). Pins are sized for the Peltier current.
+  - Electrical components per module (A1 schematic, rev B): MCU (STM32F103C8,
+    DroneCAN node, CAN bootloader, SWD for the factory) + CAN transceiver
+    TI TCAN332 (3.3 V, normal mode only, pins 5 and 8 not connected, TXD
+    dominant timeout 1.2-3.8 ms: a stuck MCU cannot hold the bus; replaces the
+    SN65HVD230), 3.3 V LDO from the bus, Peltier module (cooled modules only,
+    with hot/cold side temperature sensors; NTC x3: air, cold, hot),
+    magnetic lock (short impulse to open, locks automatically on closing),
+    unidirectional motor for closing (opening with a mechanical spring),
+    door/latch sense switch actuated by the latch bolt ("closed" means
+    "locked", verified when locking), signal RGB LED, 13.56 MHz HF/NFC reader.
+    Lock, motor and Peltier drivers: opto-isolated (PC817), low-side MOSFET,
+    flyback diode, gate pull-down and gate zener clamp; all loads are OFF
+    while the MCU is in reset (fail-secure).
+  - CAN on the module: one bus for all slots, no 120 ohm terminator on the
+    module (terminators sit at the ends of the bay backplane). No CAN TVS on
+    the module: it is per slot on the backplane (the transceiver has built-in
+    IEC 61000-4-2 ESD protection).
+  - Hot-swap connector, 7 pins: CAN_H, CAN_L, V+ x2 (power and logic),
+    GND x2 (power and logic, joined on the backplane only), PRESENT
+    (shortest pin, breaks first, strapped to logic GND on the module).
+    Pins are sized for the Peltier current.
+  - Module schematic open points (TBD): the LDO (AMS1117) input maximum is
+    15 V, no margin over the dock (<= 15 V), so a wider-input LDO or buck;
+    bulk capacitance on the power rail; Peltier current and the power MOSFET
+    type (after the power budget); hot-side over-temperature cutoff in hardware
+    (now firmware only, so a hung MCU with the Peltier on is unprotected);
+    RGB LED resistors computed for 12 V, to be recalculated for 14.6 V;
+    pull-downs on the LED MOSFET gates.
   - Power gating: per-slot eFuse (hardware current limit) enabled by two chained
     74HC595 (16 outputs, one per slot) driven by 4 GPIO of CC (DATA, SRCLK,
     RCLK, OE with pull-up; SRCLR tied high). Outputs are high-impedance while
@@ -192,16 +243,33 @@
     input feeds the BMS charge input and, through an ideal diode, the bay bus
     (pre-cooling without cycling the battery). Bulk capacitance on the bus
     depends on the dock.
+    Spring-loaded, wiping contacts, sealed against water. De-energized (EN_OUT
+    low) until the rover is detected; the eFuse soft start acts as precharge
+    (no separate contactor drawn, TBD). Off again on departure.
     The pharmacist can fix simple problems, e.g. a disconnected pad.
   - DAL: alignment aids (guide rails/funnel, fiducial or QR marker for the
-    frontal camera) and docked detection (charging contact sensed by AR/CC).
-  - DPW: supply for charging and in-place pre-cooling of cooled modules at the
-    same time (capacity TBD, see Range and power).
-  - DHT: heat rejection path for pre-cooling (air path, fans).
-  - DLK: link to the server (LTE, Wi-Fi or wired: TBD), reports occupancy,
-    charging and pre-cooling state for scheduling.
+    frontal camera). No separate docked sensor (no limit switch, no Hall):
+    docking is confirmed by the charge current on the pad (INA226, see DCH).
+  - DPW: AC/DC supply, 230 V mains in, 14.6 V CV output with a current limit,
+    feeding the pad through the eFuse (capacity TBD, see Range and power).
+    Mains inlet, fuse and MOV on the input. Auxiliary rails before the eFuse:
+    3.3 V for the MCU and the INA226, and 4 V for the LTE modem. The dock runs
+    without a rover. Charging and in-place pre-cooling of cooled modules at the
+    same time (capacity TBD).
+  - DHT: no fan, fan tach or ambient NTC on the dock. The rover's fan (see
+    FAN) rejects the heat. The dock keeps only an air path (intake and outlet
+    openings, TBD).
+  - DLK: STM32F103 controller (no wireless). Talks to an LTE modem over UART
+    for the server link. Heartbeat to the server every 10 minutes (station up,
+    dock state). Charge level, pre-cooling and module data come from the rover
+    drones, not from the dock. No Wi-Fi, no BT.
   - Loading position with a weather cover for the pharmacist.
 * Dock states: free, occupied, charging, pre-cooling.
+* Dock open TBD: PSU power and output voltage (14.6 V CV); I_max of the pad and
+  the eFuse; contacts vs inductive (contacts assumed); charger on board or in
+  the dock (dock assumed); LTE modem part and antenna (roof or shelter); mains
+  protection and RCD rating; outdoor IP; precharge and contactor (eFuse soft
+  start assumed); pack heater on the rover side; the dock occupancy logic.
 
 #### Server side
 
