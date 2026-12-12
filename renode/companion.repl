@@ -1,8 +1,0 @@
-using "platforms/cpus/stm32h743.repl"
-
-lights: Miscellaneous.LED @ gpioPortB 0
-lock: Miscellaneous.LED @ gpioPortB 1
-
-gpioPortB:
-    0 -> lights@0
-    1 -> lock@0
