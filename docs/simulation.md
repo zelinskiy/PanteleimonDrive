@@ -1,0 +1,77 @@
+#### Simulation of the camera and the lidar
+
+Goal: run the CC software (C, embedded Linux) unchanged against a simulated
+world (Stride / RoverSim), for example to test sidewalk tracking in a closed
+loop. Status: design agreed, nothing implemented yet.
+
+##### Principle
+
+The boundary is the Linux device, not a backend inside the C code. The C code
+opens the same devices in simulation and on the rover, so the drivers are
+exercised too.
+
+    Simulation:  Stride -> UDP -> [bridge on Linux] -> /dev/videoN | /dev/ttyLIDAR -> CC (C)
+    Real rover:  Camera / Lidar ------------------->  /dev/videoN | /dev/ttyLIDAR -> CC (C)
+
+Moving to hardware replaces only the Stride/UDP/bridge part with the real
+sensors.
+
+##### Bridge (small Linux daemon)
+
+* Receives UDP from the simulator and creates the devices.
+* Video: decodes MJPEG and writes raw YUV frames (YUYV, NV12 possible) to a
+  `v4l2loopback` device. The decode belongs to the bridge, not to the CC (a real
+  camera also delivers raw frames through V4L2). The pixel format is a setting.
+* Lidar: receives points, writes them to a pty (e.g. created with `socat`)
+  using the serial protocol of the lidar (RPLIDAR C1 class). The CC reads it
+  like a real lidar.
+* Other interfaces follow the same rule: AR = ArduPilot SITL Rover over a pty
+  or UDP (MAVLink), CAN = `vcan0` with SocketCAN. Not part of this note.
+
+##### Packets (Stride -> bridge, one UDP datagram each)
+
+Common header:
+
+    magic u32 | ver u8 | type u8 | seq u32 | t_sim u64 (us) | len u32 | payload
+
+* `type` 1 = camera frame, payload = one JPEG (MJPEG). 320x240 fits in one
+  datagram (< 64 KB). Larger frames: add fragment index/count, or use TCP.
+* `type` 2 = lidar scan, payload = array of points (angle, distance,
+  quality), one revolution per packet. `t_sim` = start of the scan.
+* `seq` lets the bridge detect loss and reordering.
+* `t_sim` is simulation time, not Windows wall time, so a slowed or paused
+  simulation does not distort timing in the CC. The same clock is used for
+  frames and scans so they can be matched, as on the real rover.
+
+##### Timestamps in the bridge
+
+1. On the first packet: `offset = now (CLOCK_MONOTONIC) - t_sim`.
+2. A frame is released no earlier than `t_sim + offset + fixed delay` (1-2
+   frames), which smooths the irregular UDP arrival.
+3. The released time is written to the V4L2 buffer timestamp
+   (`buf.timestamp`), where the CC reads it exactly as from a real camera.
+4. The lidar protocol carries no time in its packets, so the bridge releases
+   the bytes to the pty on the same schedule.
+
+##### Closed loop for sidewalk tracking
+
+Stride camera frame -> bridge -> `/dev/videoN` -> CC computes lateral offset
+and heading error -> MAVLink to AR (GUIDED; the CC never changes the AR mode)
+-> SITL computes motors -> Stride moves the rover. Stride's ground truth
+(true offset from the sidewalk edge) gives an automatic tracking error for
+regression tests.
+
+##### Not covered by the simulation (hardware bring-up only)
+
+CSI timing, ISP behaviour, hardware H.264 encoder, CAN electrical behaviour
+(terminators, TXD timeout), thermal effects.
+
+##### Open points (TBD)
+
+* Pixel format delivered by V4L2 on the target board (raw Bayer vs ISP YUV,
+  depends on the board and its ISP stack; to check on hardware). If Bayer, a
+  demosaic step is needed in the CC.
+* Linux needs the `v4l2loopback` kernel module: a Hyper-V VM or a custom WSL
+  kernel, not stock WSL2. The distribution itself is not decided.
+* Frames larger than one datagram (fragmentation or TCP).
+* Exact lidar protocol details and the point format of the Stride side.
