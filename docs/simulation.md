@@ -75,3 +75,21 @@ CSI timing, ISP behaviour, hardware H.264 encoder, CAN electrical behaviour
   kernel, not stock WSL2. The distribution itself is not decided.
 * Frames larger than one datagram (fragmentation or TCP).
 * Exact lidar protocol details and the point format of the Stride side.
+
+##### Simulation stand (decision)
+
+* Stand: minimal Debian x86-64 in a Hyper-V VM (4 GB RAM, 20 GB disk). It is a
+  stand, not the target system: the CC code depends only on `/dev/*`, so the
+  distribution does not matter for it. The target image (probably Yocto,
+  aarch64) is a separate topic, decided at board bring-up.
+* Reproducibility: the VM image is not stored in the repo. The repo holds:
+  - `sim/create-vm.ps1`: creates an empty Gen2 Hyper-V VM with the Debian
+    installer ISO attached (elevated PowerShell).
+  - `sim/provision.sh`: idempotent, installs the toolchain, `v4l2loopback`
+    (`/dev/video10`), SocketCAN `vcan0` (systemd unit), `socat`, `ffmpeg`,
+    `can-utils`.
+* Steps: (1) `create-vm.ps1 -IsoPath <debian netinst iso>`, (2) install Debian
+  minimal with an SSH server, (3) clone the repo in the VM, `sudo
+  ./sim/provision.sh`, reboot, (4) check `/dev/video10` and `ip link show vcan0`.
+* Status: scripts written, not yet run on a real VM (only syntax-checked).
+  Step 2 is manual for now (a preseed file would remove it, later).
