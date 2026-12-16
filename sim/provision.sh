@@ -16,7 +16,9 @@ apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build git pkg-config ca-certificates \
     linux-headers-amd64 dkms v4l2loopback-dkms v4l2loopback-utils v4l-utils \
     can-utils iproute2 socat ffmpeg \
-    libjpeg-dev libv4l-dev \
+    libjpeg-dev libv4l-dev openssh-server \
+    gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+    gstreamer1.0-plugins-bad gstreamer1.0-libav libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
     python3 python3-pip
 
 # Virtual camera node for the bridge (/dev/video10, YUYV frames written by the bridge).

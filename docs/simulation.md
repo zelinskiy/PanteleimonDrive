@@ -113,8 +113,14 @@ below); the target distribution is not decided.
 * Steps: (1) `create-vm.ps1 -IsoPath <debian netinst iso>`, (2) install Debian
   minimal with an SSH server, (3) clone the repo in the VM, `sudo
   ./sim/provision.sh`, reboot, (4) check `/dev/video10` and `ip link show vcan0`.
-* Status: scripts written, not yet run on a real VM (only syntax-checked).
-  Step 2 is manual for now (a preseed file would remove it, later).
+* Status: scripts run on a real VM (2026-12-16): `/dev/video10`, `vcan0`, GStreamer
+  work. Step 2 is manual for now (a preseed file would remove it, later). The
+  installer may pull in GNOME; purge it (`task-gnome-desktop`, `gdm3`) and set
+  `systemctl set-default multi-user.target`.
+* Stand access: the VM is on the internal switch `panteleimon-sim` (NAT), host
+  192.168.77.1, VM 192.168.77.10, hostname `rover`, user `user`, password
+  `panteleimon` (a throwaway test stand, the password is deliberately public).
+  Secure Boot is off in the VM (unsigned DKMS module `v4l2loopback`).
 
 ##### Camera layer through GStreamer (proposed)
 
