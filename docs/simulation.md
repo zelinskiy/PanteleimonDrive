@@ -13,48 +13,47 @@ exercised too. If GStreamer becomes the camera layer (see below), the camera
 boundary is the pipeline source instead of `/dev/video`; lidar and CAN stay on
 devices (pty, `vcan0`).
 
-    Simulation:  Stride -> UDP -> [bridge on Linux] -> /dev/videoN | /dev/ttyLIDAR -> CC (C)
+    Simulation:  Stride -> Hyper-V socket -> [bridge on Linux] -> /dev/videoN | /dev/ttyLIDAR -> CC (C)
     Real rover:  Camera / Lidar ------------------->  /dev/videoN | /dev/ttyLIDAR -> CC (C)
 
-Moving to hardware replaces only the Stride/UDP/bridge part with the real
+Moving to hardware replaces only the Stride/socket/bridge part with the real
 sensors.
 
 ##### Bridge (small Linux daemon)
 
-* Receives UDP from the simulator and creates the devices.
-* Video: decodes MJPEG and writes raw YUV frames (YUYV, NV12 possible) to a
-  `v4l2loopback` device. The decode belongs to the bridge, not to the CC (a real
-  camera also delivers raw frames through V4L2). The pixel format is a setting.
+* Video: `sim/video_bridge.py` (Python first, an optimized C version later)
+  listens on a Hyper-V socket (`AF_VSOCK` in the guest, module `hv_sock`, port
+  5602), reads NV12 frames and writes them to `/dev/video10` (v4l2loopback) with
+  the V4L2 streaming API (mmap, `VIDIOC_QBUF`), so the capture time of Stride
+  goes into `buf.timestamp`. NV12 is what the TI ISP (`tiovxisp`) outputs on the
+  BeagleY-AI, so the CC sees the same layout in simulation and on the board.
+* Not tested yet: that v4l2loopback keeps a timestamp given in `QBUF`, and that
+  the whole path works on the stand (TBD, first run on the VM).
 * Lidar: receives points, writes them to a pty (e.g. created with `socat`)
-  using the serial protocol of the lidar (RPLIDAR C1 class). The CC reads it
-  like a real lidar.
+  using the serial protocol of the lidar (RPLIDAR C1 class). Not part of this
+  note yet.
 * Other interfaces follow the same rule: AR = ArduPilot SITL Rover over a pty
   or UDP (MAVLink), CAN = `vcan0` with SocketCAN. Not part of this note.
 
-##### Packets (Stride -> bridge, one UDP datagram each)
+##### Camera stream (Stride -> bridge)
 
-Common header:
+The simulation runs on one machine, so there is no network protocol: a Hyper-V
+socket is a plain byte stream from the Windows host to the VM. Stride connects
+as a client (retries every second), the bridge listens. Service id for port N:
+`0000NNNN-facb-11e6-bd58-64006a7986d3` (hex N; 5602 = `000015e2-...`, not yet
+verified in the VM).
 
-    magic u32 | ver u8 | type u8 | seq u32 | t_sim u64 (us) | len u32 | payload
+Frame record, little-endian (defined by `FrameHeader.cs` in RoverDeliverySim):
 
-* `type` 1 = camera frame, payload = one JPEG (MJPEG). 320x240 fits in one
-  datagram (< 64 KB). Larger frames: add fragment index/count, or use TCP.
-* `type` 2 = lidar scan, payload = array of points (angle, distance,
-  quality), one revolution per packet. `t_sim` = start of the scan.
-* `seq` lets the bridge detect loss and reordering.
-* `t_sim` is simulation time, not Windows wall time, so a slowed or paused
-  simulation does not distort timing in the CC. The same clock is used for
-  frames and scans so they can be matched, as on the real rover.
+    magic u16 (0xCA4D) | fmt u8 (1 = NV12) | width u16 | height u16 |
+    seq u32 | capture_us u64 | len u32 | len bytes of NV12
 
-##### Timestamps in the bridge
-
-1. On the first packet: `offset = now (CLOCK_MONOTONIC) - t_sim`.
-2. A frame is released no earlier than `t_sim + offset + fixed delay` (1-2
-   frames), which smooths the irregular UDP arrival.
-3. The released time is written to the V4L2 buffer timestamp
-   (`buf.timestamp`), where the CC reads it exactly as from a real camera.
-4. The lidar protocol carries no time in its packets, so the bridge releases
-   the bytes to the pty on the same schedule.
+* 320x240, 15 fps by default. No JPEG, no fragmentation: the stream is reliable.
+* `seq` lets the bridge detect lost frames (a restarted sender resets it).
+* `capture_us` is the capture time on the MAVLink `time_boot` clock of the
+  simulator (not the clock of the VM, not Windows wall time), so a slowed or
+  paused simulation does not distort timing in the CC, and frames can be matched
+  with MAVLink data. The bridge does not convert it.
 
 ##### Closed loop for sidewalk tracking
 
@@ -92,7 +91,6 @@ only; not tested by us). The simulation stays on
   kernel, not stock WSL2 (not needed if the camera goes through GStreamer
 `appsink` instead of `/dev/video`). The stand distribution is Debian (see
 below); the target distribution is not decided.
-* Frames larger than one datagram (fragmentation or TCP).
 * Exact lidar protocol details and the point format of the Stride side.
 
 ##### Simulation stand (decision)
@@ -128,7 +126,7 @@ If GStreamer is the common camera layer, the simulation boundary moves from
 `/dev/video` to the pipeline source, and the CC reads frames from an
 `appsink` (GStreamer's C API is plain C). Only the pipeline string changes:
 
-* simulation: `udpsrc ... ! jpegdec ! appsink` (buffer PTS from `t_sim`)
+* simulation: a source that reads the Stride NV12 stream and feeds `appsink` (buffer PTS from `capture_us`); the form of this source is not decided (TBD)
 * BeagleY-AI, TI Edge AI image: `v4l2src ! tiovxisp ! ... ! appsink`
 * Raspberry Pi (reference only, not a target): `libcamerasrc ! ... ! appsink`
 * USB camera: `v4l2src ! jpegdec ! appsink`
@@ -154,8 +152,9 @@ modem power peaks, temperature, USB start-up problems of the real board.
    Raspberry Pi hardware is bought (decision of the project owner).
 2. BeagleY-AI with the TI Edge AI image and an IMX219 on CSI0 is bought. The
    board is real; only the hardware around it is emulated
-   (hardware-in-the-loop): the PC runs Stride and sends camera frames by UDP to
-   the board's `udpsrc` pipeline, lidar data to a serial port, CAN through a
+   (hardware-in-the-loop): the PC runs Stride and sends camera frames over the network to
+   the board (the stream format is not decided for this stage, TBD; the project
+   owner notes a board with a real camera needs no stream at all), lidar data to a serial port, CAN through a
    USB-CAN adapter or a CAN emulator, and shapes the network link with
    `netem`. Caveats from the BeagleBoard documentation: the VPAC ISP is used in
    the Edge AI image (not in BeagleBoard Debian); IMX219 only; USB is reported

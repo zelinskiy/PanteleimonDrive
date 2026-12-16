@@ -43,6 +43,9 @@ ExecStart=/sbin/ip link set up vcan0
 [Install]
 WantedBy=multi-user.target
 UNIT
+# Hyper-V has no AF_VSOCK CID; the generator would log an error on every daemon-reload.
+mkdir -p /etc/systemd/system-generators
+ln -sf /dev/null /etc/systemd/system-generators/systemd-ssh-generator
 systemctl daemon-reload
 systemctl enable panteleimon-vcan.service
 
