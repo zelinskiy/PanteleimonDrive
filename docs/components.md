@@ -18,14 +18,24 @@
     Runs the vehicle adapter, video encoding/streaming, CV (QR codes), LTE/VPN,
     MAVLink forwarding, DroneCAN master for the BAY and the colour/identity
     logic of the lockers. Soft real-time only.
-    Prototype: BeagleY-AI (TI AM67A: CAN-FD controllers, hardware H.264
-    encoder, MIPI-CSI); external CAN transceiver (TCAN332, 3.3 V, TXD
-    dominant timeout). Interfaces: UART to AR (MAVLink, flow control), UART
-    to the lidar, I2C to the down ranger, USB to the LTE modem, MIPI-CSI to
-    the camera, I2S to the speaker amp, CAN to the bay, 4 GPIO for slot power
-    gating. Header pin assignment: TBD. Production candidate:
-    i.MX8M Plus SoM (industrial temperature range). Raspberry Pi excluded
-    (price).
+    Platform plan in stages (decided in discussion, board facts from
+    documentation and general knowledge, not tested on hardware):
+    1. Raspberry Pi 5 (2 GB) with a minimal Linux: hardware ISP (libcamera),
+      mature USB. Needs an external CAN-FD controller (MCP2518FD over SPI,
+      SocketCAN), software H.264 (no hardware encoder), and a camera layer
+      through GStreamer (libcamera has a C++ API only).
+    2. BeagleY-AI (TI AM67A) with the "TI Edge AI for BeagleY-AI" image
+      (Yocto, VPAC ISP, IMX219 only, GStreamer/OpenVX access). Caveats from the
+      BeagleBoard docs: USB is reported unreliable at start-up (relevant for
+      the LTE modem), other sensors need ISP tuning.
+    3. Industrial candidates later: phyCORE-AM67x (-40..85 degC, Yocto),
+      i.MX8M Plus SoM.
+    Interfaces: UART to AR (MAVLink, flow control), UART to the lidar, I2C to
+    the down ranger, LTE modem (USB, or an external LTE router over Ethernet if
+    USB proves unstable), MIPI-CSI to the camera, I2S to the speaker amp, CAN
+    to the bay (external transceiver TCAN332 on a native CAN controller, or the
+    SPI controller on the Pi), 4 GPIO for slot power gating. Header pin
+    assignment: TBD.
   - AR:  ArduRover prebuilt controller. Owns driving, odometry, failsafe and
     the safety lights (see LGT). Not connected to the BAY buses. Also acts as
     watchdog for CC: resets CC when its heartbeat stops (mechanism TBD, e.g.
@@ -315,7 +325,7 @@
 * Cooling vs. return-to-dock priority; cold-chain classes first supported
 * Mechanical override key (proposed, not confirmed)
 * UAV, to be written in the SRS
-* .NET DroneCAN binding on CC (else a small local bridge service)
+* DroneCAN master on CC in C (library choice TBD); CC software is plain C on Linux, no .NET
 * Power budget and dock supply capacity (after stand tests); main fuse rating
 * Winter operation (Peltier heating) and summer thermal limits
 * RTK or fallback positioning; dock charging type and alignment (vehicle

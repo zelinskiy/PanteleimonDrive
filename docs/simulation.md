@@ -104,3 +104,34 @@ CSI timing, ISP behaviour, hardware H.264 encoder, CAN electrical behaviour
   ./sim/provision.sh`, reboot, (4) check `/dev/video10` and `ip link show vcan0`.
 * Status: scripts written, not yet run on a real VM (only syntax-checked).
   Step 2 is manual for now (a preseed file would remove it, later).
+
+##### Camera layer through GStreamer (proposed)
+
+If GStreamer is the common camera layer, the simulation boundary moves from
+`/dev/video` to the pipeline source, and the CC reads frames from an
+`appsink` (GStreamer's C API is plain C). Only the pipeline string changes:
+
+* simulation: `udpsrc ... ! jpegdec ! appsink` (buffer PTS from `t_sim`)
+* BeagleY-AI, TI Edge AI image: `v4l2src ! tiovxisp ! ... ! appsink`
+* Raspberry Pi: `libcamerasrc ! ... ! appsink`
+* USB camera: `v4l2src ! jpegdec ! appsink`
+
+Not verified: that `tiovxisp` and `libcamerasrc` deliver frames to `appsink`
+without trouble (check on hardware). The TI VPAC cmodel for PC emulation is a
+restricted add-on (request and export control), so it is not part of the stand.
+
+##### LTE link simulation (proposed)
+
+The CC sees the modem as a network interface, so it is emulated at that level:
+`tc netem`/`tbf` (delay, jitter, loss, bursts, bandwidth limit, outage), a real
+WireGuard tunnel to a "server" container, failure scenarios (`ip link down/up`,
+address change, modem reboot, NAT timeout). AT commands (signal, operator, SIM)
+only if the CC needs them (a small AT responder on a pty). Not emulated:
+modem power peaks, temperature, USB start-up problems of the real board.
+
+##### Platform plan (decided)
+
+Raspberry Pi 5 with a minimal Linux first, then BeagleY-AI with the TI Edge AI
+image, then an industrial platform (see `docs/components.md`, CC). The boards
+themselves cannot be emulated (no AM67A model in QEMU, an ARM64 image does not
+run in Hyper-V on x86); the stand reproduces only the interfaces.
