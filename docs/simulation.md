@@ -75,6 +75,13 @@ CSI timing, ISP behaviour, hardware H.264 encoder, CAN electrical behaviour
   pipeline (GStreamer/EdgeAI path, not verified here). The simulation stays on
   YUYV; the CC input stage must be a setting (YUV from ISP vs raw Bayer + own
   demosaic). Only the documentation was read; the board was not tested.
+  Same picture on other boards (web search results, not tested): i.MX8M Plus
+  has its own ISP that converts raw Bayer to YUV, with a vendor userspace stack
+  (NXP camera software pack, limited list of supported modules); Jetson Orin
+  Nano gives raw RG10 over plain V4L2 and NV12 only via the Argus/ISP path
+  (`nvarguscamerasrc`); Rockchip RK3588 uses RKISP with the vendor RkAiq
+  library and per-sensor tuning. Common rule: a MIPI-CSI Bayer sensor means a
+  vendor ISP stack, so the CC input stage must not assume plain YUV V4L2.
 * Linux needs the `v4l2loopback` kernel module: a Hyper-V VM or a custom WSL
   kernel, not stock WSL2. The distribution itself is not decided.
 * Frames larger than one datagram (fragmentation or TCP).
