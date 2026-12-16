@@ -2,13 +2,16 @@
 
 Goal: run the CC software (C, embedded Linux) unchanged against a simulated
 world (Stride / RoverSim), for example to test sidewalk tracking in a closed
-loop. Status: design agreed, nothing implemented yet.
+loop. Status: design agreed; only the stand scripts in `sim/` exist (written,
+not yet run); the bridge and the CC code are not implemented.
 
 ##### Principle
 
 The boundary is the Linux device, not a backend inside the C code. The C code
 opens the same devices in simulation and on the rover, so the drivers are
-exercised too.
+exercised too. If GStreamer becomes the camera layer (see below), the camera
+boundary is the pipeline source instead of `/dev/video`; lidar and CAN stay on
+devices (pty, `vcan0`).
 
     Simulation:  Stride -> UDP -> [bridge on Linux] -> /dev/videoN | /dev/ttyLIDAR -> CC (C)
     Real rover:  Camera / Lidar ------------------->  /dev/videoN | /dev/ttyLIDAR -> CC (C)
@@ -64,7 +67,8 @@ regression tests.
 ##### Not covered by the simulation (hardware bring-up only)
 
 CSI timing, ISP behaviour, hardware H.264 encoder, CAN electrical behaviour
-(terminators, TXD timeout), thermal effects.
+(terminators, TXD timeout), USB start-up behaviour of the real board, modem
+power peaks, thermal effects.
 
 ##### Open points (TBD)
 
@@ -72,7 +76,9 @@ CSI timing, ISP behaviour, hardware H.264 encoder, CAN electrical behaviour
   IMX219 CSI Cameras", BeagleY-AI): the IMX219 sensor node reports
   `SRGGB8_1X8` (raw 8-bit Bayer) at 1920x1080 and `isp_required = yes`. So the
   camera device does not deliver YUV by itself: colour output needs the TI ISP
-  pipeline (GStreamer/EdgeAI path, not verified here). The simulation stays on
+  pipeline (BeagleBoard's "Using Edge AI" page describes it: the TI Edge AI image
+runs the IMX219 through the VPAC ISP with GStreamer `tiovx*` plugins; IMX219
+only; not tested by us). The simulation stays on
   YUYV; the CC input stage must be a setting (YUV from ISP vs raw Bayer + own
   demosaic). Only the documentation was read; the board was not tested.
   Same picture on other boards (web search results, not tested): i.MX8M Plus
@@ -83,16 +89,21 @@ CSI timing, ISP behaviour, hardware H.264 encoder, CAN electrical behaviour
   library and per-sensor tuning. Common rule: a MIPI-CSI Bayer sensor means a
   vendor ISP stack, so the CC input stage must not assume plain YUV V4L2.
 * Linux needs the `v4l2loopback` kernel module: a Hyper-V VM or a custom WSL
-  kernel, not stock WSL2. The distribution itself is not decided.
+  kernel, not stock WSL2 (not needed if the camera goes through GStreamer
+`appsink` instead of `/dev/video`). The stand distribution is Debian (see
+below); the target distribution is not decided.
 * Frames larger than one datagram (fragmentation or TCP).
 * Exact lidar protocol details and the point format of the Stride side.
 
 ##### Simulation stand (decision)
 
 * Stand: minimal Debian x86-64 in a Hyper-V VM (4 GB RAM, 20 GB disk). It is a
-  stand, not the target system: the CC code depends only on `/dev/*`, so the
-  distribution does not matter for it. The target image (probably Yocto,
-  aarch64) is a separate topic, decided at board bring-up.
+  stand, not the target system: the CC code depends only on `/dev/*` (or the
+  GStreamer source), so the distribution does not matter for it. It emulates a
+  Raspberry Pi style environment (64-bit Linux without desktop, like Raspberry
+  Pi OS Lite 64-bit; 32-bit rejected because all later platforms are 64-bit).
+  The target image (probably Yocto, aarch64) is a separate topic; a Yocto build
+  would run in WSL2 (inside its own ext4 disk), not now.
 * Reproducibility: the VM image is not stored in the repo. The repo holds:
   - `sim/create-vm.ps1`: creates an empty Gen2 Hyper-V VM with the Debian
     installer ISO attached (elevated PowerShell).
@@ -113,7 +124,7 @@ If GStreamer is the common camera layer, the simulation boundary moves from
 
 * simulation: `udpsrc ... ! jpegdec ! appsink` (buffer PTS from `t_sim`)
 * BeagleY-AI, TI Edge AI image: `v4l2src ! tiovxisp ! ... ! appsink`
-* Raspberry Pi: `libcamerasrc ! ... ! appsink`
+* Raspberry Pi (reference only, not a target): `libcamerasrc ! ... ! appsink`
 * USB camera: `v4l2src ! jpegdec ! appsink`
 
 Not verified: that `tiovxisp` and `libcamerasrc` deliver frames to `appsink`
@@ -131,14 +142,20 @@ modem power peaks, temperature, USB start-up problems of the real board.
 
 ##### Platform plan and what is emulated at each stage (decided)
 
-1. Now: the stand emulates the Raspberry Pi 5 setup (x86 Linux VM, camera
-   source replaced in the GStreamer pipeline, bridge, `vcan0`, link
-   simulation). Then the real Pi 5 replaces the VM.
-2. BeagleY-AI with the TI Edge AI image is bought later. The board is real;
-   only the hardware around it is emulated (hardware-in-the-loop): the PC runs
-   Stride and sends camera frames by UDP to the board's `udpsrc` pipeline,
-   lidar data to a pty/serial port, CAN through a USB-CAN adapter or a CAN
-   emulator, and shapes the network link.
+1. Now: the stand emulates a Raspberry Pi style environment (x86-64 Debian VM
+   built from `sim/` scripts, no VM image in the repo; camera source replaced
+   in the GStreamer pipeline, bridge, `vcan0`, link simulation). No real
+   Raspberry Pi hardware is bought (decision of the project owner).
+2. BeagleY-AI with the TI Edge AI image and an IMX219 on CSI0 is bought. The
+   board is real; only the hardware around it is emulated
+   (hardware-in-the-loop): the PC runs Stride and sends camera frames by UDP to
+   the board's `udpsrc` pipeline, lidar data to a serial port, CAN through a
+   USB-CAN adapter or a CAN emulator, and shapes the network link with
+   `netem`. Caveats from the BeagleBoard documentation: the VPAC ISP is used in
+   the Edge AI image (not in BeagleBoard Debian); IMX219 only; USB is reported
+   unreliable at start-up (relevant for the LTE modem). Unverified: hardware
+   H.264 in the Edge AI image, the package manager situation of that image, and
+   frame delivery from `tiovxisp` to `appsink`.
 3. Target platform: an industrial TI or NVIDIA computer (see
    `docs/components.md`, CC), chosen later.
 

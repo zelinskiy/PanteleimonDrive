@@ -20,22 +20,21 @@
     logic of the lockers. Soft real-time only.
     Platform plan in stages (decided in discussion, board facts from
     documentation and general knowledge, not tested on hardware):
-    1. Raspberry Pi 5 (2 GB) with a minimal Linux: hardware ISP (libcamera),
-      mature USB. Needs an external CAN-FD controller (MCP2518FD over SPI,
-      SocketCAN), software H.264 (no hardware encoder), and a camera layer
-      through GStreamer (libcamera has a C++ API only).
+    1. Stand only: a Raspberry Pi style environment emulated on the PC (see
+      `docs/simulation.md`). A real Raspberry Pi 5 is not bought.
     2. BeagleY-AI (TI AM67A) with the "TI Edge AI for BeagleY-AI" image
-      (Yocto, VPAC ISP, IMX219 only, GStreamer/OpenVX access). Caveats from the
-      BeagleBoard docs: USB is reported unreliable at start-up (relevant for
-      the LTE modem), other sensors need ISP tuning.
-    3. Target platform: an industrial TI or NVIDIA computer (candidates:
-      phyCORE-AM67x, -40..85 degC, Yocto; an industrial Jetson module; to be
-      chosen later).
+      (Yocto, VPAC ISP, IMX219 on CSI0, GStreamer/OpenVX access); the
+      surrounding hardware is emulated. Caveats from the BeagleBoard docs: ISP
+      only in the Edge AI image (not in BeagleBoard Debian), IMX219 only (other
+      sensors need ISP tuning), USB reported unreliable at start-up (relevant
+      for the LTE modem).
+    3. Target platform: an industrial TI or NVIDIA computer (candidates, not
+      verified: phyCORE-AM67x, -40..85 degC, Yocto; an industrial Jetson
+      module; to be chosen later). i.MX8M Plus is no longer a candidate.
     Interfaces: UART to AR (MAVLink, flow control), UART to the lidar, I2C to
     the down ranger, LTE modem (USB, or an external LTE router over Ethernet if
     USB proves unstable), MIPI-CSI to the camera, I2S to the speaker amp, CAN
-    to the bay (external transceiver TCAN332 on a native CAN controller, or the
-    SPI controller on the Pi), 4 GPIO for slot power gating. Header pin
+    to the bay (external transceiver TCAN332 on a native CAN controller), 4 GPIO for slot power gating. Header pin
     assignment: TBD.
   - AR:  ArduRover prebuilt controller. Owns driving, odometry, failsafe and
     the safety lights (see LGT). Not connected to the BAY buses. Also acts as
