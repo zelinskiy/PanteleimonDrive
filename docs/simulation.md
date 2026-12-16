@@ -68,9 +68,13 @@ CSI timing, ISP behaviour, hardware H.264 encoder, CAN electrical behaviour
 
 ##### Open points (TBD)
 
-* Pixel format delivered by V4L2 on the target board (raw Bayer vs ISP YUV,
-  depends on the board and its ISP stack; to check on hardware). If Bayer, a
-  demosaic step is needed in the CC.
+* Pixel format on the target board. Checked in the BeagleBoard docs ("Using
+  IMX219 CSI Cameras", BeagleY-AI): the IMX219 sensor node reports
+  `SRGGB8_1X8` (raw 8-bit Bayer) at 1920x1080 and `isp_required = yes`. So the
+  camera device does not deliver YUV by itself: colour output needs the TI ISP
+  pipeline (GStreamer/EdgeAI path, not verified here). The simulation stays on
+  YUYV; the CC input stage must be a setting (YUV from ISP vs raw Bayer + own
+  demosaic). Only the documentation was read; the board was not tested.
 * Linux needs the `v4l2loopback` kernel module: a Hyper-V VM or a custom WSL
   kernel, not stock WSL2. The distribution itself is not decided.
 * Frames larger than one datagram (fragmentation or TCP).
