@@ -28,8 +28,9 @@
       (Yocto, VPAC ISP, IMX219 only, GStreamer/OpenVX access). Caveats from the
       BeagleBoard docs: USB is reported unreliable at start-up (relevant for
       the LTE modem), other sensors need ISP tuning.
-    3. Industrial candidates later: phyCORE-AM67x (-40..85 degC, Yocto),
-      i.MX8M Plus SoM.
+    3. Target platform: an industrial TI or NVIDIA computer (candidates:
+      phyCORE-AM67x, -40..85 degC, Yocto; an industrial Jetson module; to be
+      chosen later).
     Interfaces: UART to AR (MAVLink, flow control), UART to the lidar, I2C to
     the down ranger, LTE modem (USB, or an external LTE router over Ethernet if
     USB proves unstable), MIPI-CSI to the camera, I2S to the speaker amp, CAN

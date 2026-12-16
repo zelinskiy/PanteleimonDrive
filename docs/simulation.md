@@ -129,9 +129,19 @@ address change, modem reboot, NAT timeout). AT commands (signal, operator, SIM)
 only if the CC needs them (a small AT responder on a pty). Not emulated:
 modem power peaks, temperature, USB start-up problems of the real board.
 
-##### Platform plan (decided)
+##### Platform plan and what is emulated at each stage (decided)
 
-Raspberry Pi 5 with a minimal Linux first, then BeagleY-AI with the TI Edge AI
-image, then an industrial platform (see `docs/components.md`, CC). The boards
-themselves cannot be emulated (no AM67A model in QEMU, an ARM64 image does not
-run in Hyper-V on x86); the stand reproduces only the interfaces.
+1. Now: the stand emulates the Raspberry Pi 5 setup (x86 Linux VM, camera
+   source replaced in the GStreamer pipeline, bridge, `vcan0`, link
+   simulation). Then the real Pi 5 replaces the VM.
+2. BeagleY-AI with the TI Edge AI image is bought later. The board is real;
+   only the hardware around it is emulated (hardware-in-the-loop): the PC runs
+   Stride and sends camera frames by UDP to the board's `udpsrc` pipeline,
+   lidar data to a pty/serial port, CAN through a USB-CAN adapter or a CAN
+   emulator, and shapes the network link.
+3. Target platform: an industrial TI or NVIDIA computer (see
+   `docs/components.md`, CC), chosen later.
+
+The boards themselves cannot be emulated (no AM67A model in QEMU, an ARM64
+image does not run in Hyper-V on x86); the stand reproduces only the
+interfaces.
