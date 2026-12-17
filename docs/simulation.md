@@ -2,8 +2,10 @@
 
 Goal: run the CC software (C, embedded Linux) unchanged against a simulated
 world (Stride / RoverSim), for example to test sidewalk tracking in a closed
-loop. Status: design agreed; only the stand scripts in `sim/` exist (written,
-not yet run); the bridge and the CC code are not implemented.
+loop. Status (2026-12-17): the stand scripts and the camera bridge
+(`sim/video_bridge.py`, Stride -> Hyper-V socket -> `/dev/video10`) exist and
+work together with the Stride sender; the lidar bridge and the CC code are not
+implemented.
 
 ##### Principle
 
@@ -48,6 +50,9 @@ Frame record, little-endian (defined by `FrameHeader.cs` in RoverDeliverySim):
     magic u16 (0xCA4D) | fmt u8 (1 = NV12) | width u16 | height u16 |
     seq u32 | capture_us u64 | len u32 | len bytes of NV12
 
+* Windows side: connecting to the VM needs elevation or membership in the local
+  group `Hyper-V Administrators` (otherwise `WSAEACCES`, 10013); run Stride /
+  Visual Studio as administrator, or add the user to the group and sign in again.
 * 320x240, 15 fps by default. No JPEG, no fragmentation: the stream is reliable.
 * `seq` lets the bridge detect lost frames (a restarted sender resets it).
 * `capture_us` is the capture time on the MAVLink `time_boot` clock of the
@@ -77,9 +82,13 @@ power peaks, thermal effects.
   camera device does not deliver YUV by itself: colour output needs the TI ISP
   pipeline (BeagleBoard's "Using Edge AI" page describes it: the TI Edge AI image
 runs the IMX219 through the VPAC ISP with GStreamer `tiovx*` plugins; IMX219
-only; not tested by us). The simulation stays on
-  YUYV; the CC input stage must be a setting (YUV from ISP vs raw Bayer + own
-  demosaic). Only the documentation was read; the board was not tested.
+only; not tested by us). The simulation sends NV12, the format `tiovxisp`
+  outputs: per TI forum answers the supported outputs are GRAY8, GRAY16_LE, NV12
+  and I420, not YUYV (the plugin wiki and source were not opened, TBD). Raw Bayer
+  is not sent over the simulation stream (too heavy, and the later object
+  detector needs colour). The CC input stage must be a setting (YUV from ISP vs
+  raw Bayer + own demosaic). Only the documentation was read; the board was not
+  tested.
   Same picture on other boards (web search results, not tested): i.MX8M Plus
   has its own ISP that converts raw Bayer to YUV, with a vendor userspace stack
   (NXP camera software pack, limited list of supported modules); Jetson Orin
@@ -112,7 +121,9 @@ below); the target distribution is not decided.
   minimal with an SSH server, (3) clone the repo in the VM, `sudo
   ./sim/provision.sh`, reboot, (4) check `/dev/video10` and `ip link show vcan0`.
 * Status: scripts run on a real VM (2026-12-16): `/dev/video10`, `vcan0`, GStreamer
-  work. Step 2 is manual for now (a preseed file would remove it, later). The
+  work. The bridge was run in the VM as `python3 sim/video_bridge.py` (repo cloned
+  to `~/PanteleimonDrive`); `hv_sock` was loaded in the VM already, but
+  `provision.sh` does not load it yet (TBD). Step 2 is manual for now (a preseed file would remove it, later). The
   installer may pull in GNOME; purge it (`task-gnome-desktop`, `gdm3`) and set
   `systemctl set-default multi-user.target`.
 * Stand access: the VM is on the internal switch `panteleimon-sim` (NAT), host

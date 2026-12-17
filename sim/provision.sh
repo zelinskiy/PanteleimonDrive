@@ -21,7 +21,7 @@ apt-get install -y --no-install-recommends \
     gstreamer1.0-plugins-bad gstreamer1.0-libav libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
     python3 python3-pip
 
-# Virtual camera node for the bridge (/dev/video10, YUYV frames written by the bridge).
+# Virtual camera node for the bridge (/dev/video10, NV12 frames written by the bridge).
 cat > /etc/modprobe.d/panteleimon-sim.conf <<'CONF'
 options v4l2loopback devices=1 video_nr=10 card_label=SimCam exclusive_caps=1
 CONF
