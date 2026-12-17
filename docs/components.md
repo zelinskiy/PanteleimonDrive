@@ -18,14 +18,24 @@
     Runs the vehicle adapter, video encoding/streaming, CV (QR codes), LTE/VPN,
     MAVLink forwarding, DroneCAN master for the BAY and the colour/identity
     logic of the lockers. Soft real-time only.
-    Prototype: BeagleY-AI (TI AM67A: CAN-FD controllers, hardware H.264
-    encoder, MIPI-CSI); external CAN transceiver (TCAN332, 3.3 V, TXD
-    dominant timeout). Interfaces: UART to AR (MAVLink, flow control), UART
-    to the lidar, I2C to the down ranger, USB to the LTE modem, MIPI-CSI to
-    the camera, I2S to the speaker amp, CAN to the bay, 4 GPIO for slot power
-    gating. Header pin assignment: TBD. Production candidate:
-    i.MX8M Plus SoM (industrial temperature range). Raspberry Pi excluded
-    (price).
+    Platform plan in stages (decided in discussion, board facts from
+    documentation and general knowledge, not tested on hardware):
+    1. Stand only: a Raspberry Pi style environment emulated on the PC (see
+      `docs/simulation.md`). A real Raspberry Pi 5 is not bought.
+    2. BeagleY-AI (TI AM67A) with the "TI Edge AI for BeagleY-AI" image
+      (Yocto, VPAC ISP, IMX219 on CSI0, GStreamer/OpenVX access); the
+      surrounding hardware is emulated. Caveats from the BeagleBoard docs: ISP
+      only in the Edge AI image (not in BeagleBoard Debian), IMX219 only (other
+      sensors need ISP tuning), USB reported unreliable at start-up (relevant
+      for the LTE modem).
+    3. Target platform: an industrial TI or NVIDIA computer (candidates, not
+      verified: phyCORE-AM67x, -40..85 degC, Yocto; an industrial Jetson
+      module; to be chosen later). i.MX8M Plus is no longer a candidate.
+    Interfaces: UART to AR (MAVLink, flow control), UART to the lidar, I2C to
+    the down ranger, LTE modem (USB, or an external LTE router over Ethernet if
+    USB proves unstable), MIPI-CSI to the camera, I2S to the speaker amp, CAN
+    to the bay (external transceiver TCAN332 on a native CAN controller), 4 GPIO for slot power gating. Header pin
+    assignment: TBD.
   - AR:  ArduRover prebuilt controller. Owns driving, odometry, failsafe and
     the safety lights (see LGT). Not connected to the BAY buses. Also acts as
     watchdog for CC: resets CC when its heartbeat stops (mechanism TBD, e.g.
@@ -315,7 +325,7 @@
 * Cooling vs. return-to-dock priority; cold-chain classes first supported
 * Mechanical override key (proposed, not confirmed)
 * UAV, to be written in the SRS
-* .NET DroneCAN binding on CC (else a small local bridge service)
+* DroneCAN master on CC in C (library choice TBD); CC software is plain C on Linux, no .NET
 * Power budget and dock supply capacity (after stand tests); main fuse rating
 * Winter operation (Peltier heating) and summer thermal limits
 * RTK or fallback positioning; dock charging type and alignment (vehicle
