@@ -86,3 +86,6 @@ ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
+
+# Proteus backups
+hardware/proteus/Project Backups/

@@ -47,8 +47,8 @@
   - GPS: GNSS module, mandatory (geofence and safe-return checks need
     position; LTE positioning is not sufficient). Mast unit on AR GPS1
     (ZED-F9P class, compass, safety switch and buzzer). RTK corrections:
-    NTRIP on CC -> MAVLink -> AR. Vision/odometry fallback for urban
-    canyons: TBD
+    NTRIP on CC -> MAVLink -> AR (see Positioning (RTK)). Vision/odometry
+    fallback for urban canyons: TBD
   - CAM: Frontal camera (QVGA or VGA) -- face detection will be an overkill,
     but reads QR codes (loading and handover mode, see BAY). MIPI CSI-2
     camera on CC (IMX219 class, 2 lanes). CSI cable length is limited (FFC,
@@ -240,6 +240,32 @@
   and battery state, used by the planner (window offering and the safe-return
   energy check). Conservative default margins until measured. Modules report
   their power draw to validate the calculator.
+
+#### Positioning (RTK)
+
+* Why: plain GNSS is off by 2-5 m, about half a sidewalk or a lane of the
+  road. Sidewalk driving, the geofence and recorded routes need centimetres.
+* RTK (Real-Time Kinematic): the rover receiver (GPS, ZED-F9P class) applies
+  corrections from a base station with known coordinates. The corrections come
+  over the internet with NTRIP (in Poland, for example, the ASG-EUPOS network;
+  access terms and cost TBD). Path: NTRIP client on CC -> MAVLink
+  (`GPS_RTCM_DATA`) -> AR -> GPS module.
+* Fix quality, reported by AR in `GPS_RAW_INT.fix_type`:
+  - 6 = RTK fixed: about 1-2 cm; trusted.
+  - 5 = RTK float: decimetres; usable with care.
+  - 3 and lower: plain GNSS, metres; not enough for sidewalk driving.
+* In the city the fix is often lost between buildings (multipath, blocked
+  sky). There the vision and odometry fallback takes over (TBD, see GPS).
+* RTK track: a sequence of records (time, position, heading, speed, fix type)
+  written by the CC while an operator drives the rover by hand through a
+  difficult place (idea "teach and repeat", not in the SRS yet). Later the
+  route is repeated along the track; it also tells the vision where to expect
+  the sidewalk. Only RTK fixed points are trusted; the others are marked as
+  unreliable. Camera keyframes and lidar scans may be stored with the same
+  timestamps (TBD). The ArduPilot tools (SmartRTL, Save WP) are not enough for
+  this, so the CC records.
+* Unverified (from memory, to check in the ArduPilot and u-blox docs): the
+  exact message path for corrections and the accuracy figures above.
 
 #### Dock side
 
