@@ -10,6 +10,8 @@ Living list. Items marked TBD are unverified or undecided. Last updated: 2026-12
 - [ ] Step B: locker.repl adc1/spi2/RCC + Renode External Control server
 - [ ] Step C: C# External Control client for Rover Sim (lives in sim/, no separate C# project; decided); list files/classes for approval before code
 - [ ] Step D (optional): C client check in Debian VM; needs OK to install Renode in the VM
+- [ ] Simulation time model (TBD, Nick: decide later): who drives time, Renode run_for step vs real time, sync with Stride
+- [ ] Stand (b): use a standard USB GPIO/DAC module instead of a custom protocol (module choice TBD)
 
 ## CC platform
 - [ ] CAN-FD: controller vs board (TBD)
