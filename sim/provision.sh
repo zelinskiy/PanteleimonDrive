@@ -19,7 +19,8 @@ apt-get install -y --no-install-recommends \
     libjpeg-dev libv4l-dev openssh-server \
     gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
     gstreamer1.0-plugins-bad gstreamer1.0-libav libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-    python3 python3-pip
+    python3 python3-pip python3-venv \
+    gcc-arm-none-eabi libnewlib-arm-none-eabi make tmux wget
 
 # Virtual camera node for the bridge (/dev/video10, NV12 frames written by the bridge).
 cat > /etc/modprobe.d/panteleimon-sim.conf <<'CONF'
@@ -48,6 +49,18 @@ mkdir -p /etc/systemd/system-generators
 ln -sf /dev/null /etc/systemd/system-generators/systemd-ssh-generator
 systemctl daemon-reload
 systemctl enable panteleimon-vcan.service
+
+# Renode (bay firmware simulation, SocketCAN bridge to vcan0).
+# Portable tarball: the .deb needs dotnet-runtime-10.0, which Debian 13 does not ship.
+RENODE_VERSION=1.17.1
+if [ ! -x /opt/renode/renode ] || ! /opt/renode/renode --version 2>/dev/null | grep -q "$RENODE_VERSION"; then
+    wget -q -O /tmp/renode.tar.gz "https://github.com/renode/renode/releases/download/v${RENODE_VERSION}/renode-${RENODE_VERSION}.linux-portable.tar.gz"
+    rm -rf /opt/renode
+    mkdir -p /opt/renode
+    tar xzf /tmp/renode.tar.gz -C /opt/renode --strip-components=1
+    rm -f /tmp/renode.tar.gz
+fi
+ln -sf /opt/renode/renode /usr/local/bin/renode
 
 echo "done. reboot once so that the kernel modules load, then check:"
 echo "  ls /dev/video10 && ip link show vcan0"
