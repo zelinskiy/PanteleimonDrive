@@ -89,3 +89,7 @@ $RECYCLE.BIN/
 
 # Proteus backups
 hardware/proteus/Project Backups/
+
+# --- .NET (sim/RenodeExternalControl) ---
+bin/
+obj/

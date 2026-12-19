@@ -1,0 +1,17 @@
+using sysbus
+
+$bin ?= @build/bay.elf
+$port ?= 3344
+
+include @../common/sim/STM32F1_ADC.cs
+mach create "bay"
+machine LoadPlatformDescription @../common/sim/stm32f103.repl
+machine LoadPlatformDescriptionFromString "external_client_bus: CAN.CANExternalControlBus @ sysbus"
+
+emulation CreateCANHub "canHub"
+connector Connect sysbus.can1 canHub
+connector Connect external_client_bus canHub
+
+sysbus LoadELF $bin
+
+emulation CreateExternalControlServer "externalControl" $port

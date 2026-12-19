@@ -3,9 +3,9 @@ using sysbus
 $bin ?= @build/locker.elf
 $port ?= 3344
 
-include @sim/STM32F1_ADC.cs
+include @../common/sim/STM32F1_ADC.cs
 mach create "locker"
-machine LoadPlatformDescription @sim/locker.repl
+machine LoadPlatformDescription @../common/sim/stm32f103.repl
 machine LoadPlatformDescriptionFromString "external_client_bus: CAN.CANExternalControlBus @ sysbus"
 
 emulation CreateCANHub "canHub"

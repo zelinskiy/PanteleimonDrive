@@ -7,7 +7,7 @@ Living list. Items marked TBD are unverified or undecided. Last updated: 2026-12
 - [ ] A1 locker schematic rev C: add pull-downs on the LED MOSFET gates so LEDs do not flash during MCU reset (decided)
 - [ ] RC522: choose tag type and MFRC522 library (TBD)
 - [ ] Step A: gpio_map.h + stage-1 modules (pin table must match KiCad A1 rev B)
-- [ ] Step B: locker.repl adc1/spi2/RCC + Renode External Control server
+- [ ] Step B: stm32f103.repl adc1/spi2/RCC + Renode External Control server
 - [ ] Step C: C# External Control client for Rover Sim (lives in sim/, no separate C# project; decided); list files/classes for approval before code
 - [ ] Step D (optional): C client check in Debian VM; needs OK to install Renode in the VM
 - [ ] Simulation time model (TBD, Nick: decide later): who drives time, Renode run_for step vs real time, sync with Stride

@@ -1,4 +1,4 @@
-namespace PanteleimonSim.ExternalControl;
+namespace RenodeExternalControl;
 
 public enum SignalDirection
 {

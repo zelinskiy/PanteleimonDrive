@@ -10,7 +10,7 @@ firmware's ADC results (`ntc_raw`) over the system bus, sends the "open locker" 
 Start Renode first (see `firmware/locker/README.md`), then:
 
 ```
-dotnet run --project sim/ExternalControl -- 127.0.0.1 3344 firmware/locker/build/locker.map
+dotnet run --project sim/RenodeExternalControl/Demo -- 127.0.0.1 3344 firmware/locker/build/locker.map
 ```
 
 Arguments: host (default `127.0.0.1`), port (default `3344`), linker map used to find the address of `ntc_raw`
@@ -32,12 +32,15 @@ locker opened (LOCK_EN pulse 499.9 ms)
 
 | File | Purpose |
 |---|---|
-| `Protocol.cs` | envelope, payload, command ids, little-endian helpers |
-| `Connection.cs` | TCP, reader thread, event dispatcher thread, request/response matching, nested requests |
-| `RenodeClient.cs` | API: machine, GPIO port, ADC, CAN bus, `RunFor`, `GetTime`, emulation control, time callback |
-| `Signals.cs` | net table (net, Renode peripheral, pin, direction) and the "open locker" message constants |
-| `Program.cs` | console demo |
-| `ExternalControl.csproj` | smallest console project (exception to the "no extra C# project" rule, approved by the project owner) |
+| `Client/Protocol.cs` | envelope, payload, command ids, little-endian helpers |
+| `Client/Connection.cs` | TCP, reader thread, event dispatcher thread, request/response matching, nested requests |
+| `Client/RenodeClient.cs` | API: machine, GPIO port, ADC, CAN bus, `RunFor`, `GetTime`, emulation control, time callback |
+| `Demo/Signals.cs` | net table (net, Renode peripheral, pin, direction) and the "open locker" message constants |
+| `Demo/Program.cs` | console demo |
+| `Client/RenodeExternalControl.Client.csproj` | library project, NuGet package `RenodeExternalControl.Client` 0.1.0 (local feed `nuget-local/`, built with `dotnet pack -c Release -o <feed>`; not published) |
+| `PackageCheck/` | smoke test: consumes the package from `nuget-local/` and reads the emulation time |
+| `RenodeExternalControl.slnx` | solution: Client, Demo, PackageCheck |
+| `Demo/RenodeExternalControl.Demo.csproj` | smallest console project (exception to the "no extra C# project" rule, approved by the project owner) |
 
 ## Notes
 
@@ -53,5 +56,5 @@ locker opened (LOCK_EN pulse 499.9 ms)
   by Renode to the client). The `CPU` and `Machine` commands do not exist in 1.17.1.
 - Monitor commands from the client: `RunScript(path)` (Emulation op 3) executes a `.resc` file on the Renode host.
 - ADC: `Adc.SetMicrovolts` works only with ADC models that implement `IADC`: the locker platform uses
-  `firmware/locker/sim/STM32F1_ADC.cs`, not the stock `STM32_ADC`.
+  `firmware/common/sim/STM32F1_ADC.cs`, not the stock `STM32_ADC`.
 - System bus: only `Read` is implemented (`SystemBus.Read`, `ReadWords`), verified on `ntc_raw`.

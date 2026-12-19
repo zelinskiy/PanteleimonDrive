@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace PanteleimonSim.ExternalControl;
+namespace RenodeExternalControl;
 
 public readonly record struct GpioEvent(ulong TimestampNs, bool State);
 

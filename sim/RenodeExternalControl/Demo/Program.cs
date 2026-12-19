@@ -1,4 +1,4 @@
-using PanteleimonSim.ExternalControl;
+using RenodeExternalControl;
 
 const ulong StepNs = 1_000_000;
 const int BootSteps = 50;
@@ -10,6 +10,11 @@ const int AdcFullScale = 4095;
 var host = args.Length > 0 ? args[0] : "127.0.0.1";
 var port = args.Length > 1 ? int.Parse(args[1]) : 3344;
 var mapPath = args.Length > 2 ? args[2] : Path.Combine("firmware", "locker", "build", "locker.map");
+
+if (args.Length > 3 && args[3] == "bay")
+{
+    return BayScenario.Run(host, port);
+}
 
 using var client = RenodeClient.Connect(host, port);
 var machine = client.GetMachine(Signals.MachineName);

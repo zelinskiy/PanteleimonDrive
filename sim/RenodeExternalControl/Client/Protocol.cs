@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 
-namespace PanteleimonSim.ExternalControl;
+namespace RenodeExternalControl;
 
 public enum Command : ushort
 {

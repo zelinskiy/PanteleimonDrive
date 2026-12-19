@@ -1,6 +1,7 @@
 #include "can.h"
 
-#include "board.h"
+#include "stm32f1xx.h"
+#include "tick.h"
 
 #define CAN_INIT_TIMEOUT_MS 10u
 
@@ -23,7 +24,7 @@ static bool wait_for_init_ack(bool want_set)
     return true;
 }
 
-bool can_init(void)
+bool can_init(uint32_t filter_standard_id)
 {
     CAN1->MCR = (CAN1->MCR & ~CAN_MCR_SLEEP) | CAN_MCR_INRQ;
     if (!wait_for_init_ack(true)) {
@@ -40,7 +41,7 @@ bool can_init(void)
     CAN1->FM1R = 0u;
     CAN1->FS1R = 1u;
     CAN1->FFA1R = 0u;
-    CAN1->sFilterRegister[0].FR1 = CAN_ID_OPEN_LOCKER << CAN_RI0R_STID_Pos;
+    CAN1->sFilterRegister[0].FR1 = filter_standard_id << CAN_RI0R_STID_Pos;
     CAN1->sFilterRegister[0].FR2 = FILTER_STANDARD_ID_MASK | CAN_RI0R_IDE | CAN_RI0R_RTR;
     CAN1->FA1R = 1u;
     CAN1->FMR &= ~CAN_FMR_FINIT;

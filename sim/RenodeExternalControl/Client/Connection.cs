@@ -1,6 +1,6 @@
 using System.Net.Sockets;
 
-namespace PanteleimonSim.ExternalControl;
+namespace RenodeExternalControl;
 
 public sealed class RenodeConnection : IDisposable
 {
