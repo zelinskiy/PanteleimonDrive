@@ -50,7 +50,7 @@ Then, in this folder (the first run downloads Lean and builds the program):
 lake exe bay
 ```
 
-The run takes about 3 minutes and 1.2 GB of memory (measured on Linux with Lean 4.35.0). It prints three checks and ends with exit code 0 if all of them pass:
+The search expands states in parallel and merges them in one thread, so the result does not depend on the number of cores. It prints a progress line about every 5 seconds. The run takes about 2 to 3 minutes and 1.5 GB of memory (measured on Linux, 4 cores, Lean 4.35.0). It prints three checks and ends with exit code 0 if all of them pass:
 
 1. **Delivery.** One delivery with two lockers runs step by step: open the hatch, open locker 0, close both, drive. This shows that the rules allow a normal delivery.
 2. **All runs with one locker.** Every order of steps is tried, with any number of commands. Two searches: at most 2 undelivered commands and no resets, then at most 1 undelivered command and 1 reset.

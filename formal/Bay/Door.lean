@@ -26,7 +26,8 @@ inductive DoorInput where
 
 namespace DoorState
 
-/-- The door table of docs/cargo-bay-model.md. Pairs that are not listed keep the state. -/
+-- The door table of docs/cargo-bay-model.md.
+-- Pairs that are not listed keep the state.
 def step : DoorState → DoorInput → DoorState
   | .closed,    .cmdOpen      => .releasing
   | .closed,    .sensorOpen   => .unknown
@@ -59,7 +60,9 @@ inductive Debounced where
   | opened
   deriving DecidableEq, Repr
 
-/-- A shut door is not reported as closed while the lock is settling: its bolt may still be pulled in. -/
+-- A shut door is not reported as closed
+-- while the lock is settling:
+-- its bolt may still be pulled in.
 def debounce (settling shut : Bool) : Debounced :=
   if !shut then .opened
   else if settling then .unknown

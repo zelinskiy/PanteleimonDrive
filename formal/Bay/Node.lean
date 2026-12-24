@@ -12,18 +12,30 @@ structure DoorNode where
 namespace DoorNode
 
 def start : DoorNode :=
-  { trip := 1, last := none, settling := true, door := .unknown }
+  { trip := 1
+  , last := none
+  , settling := true
+  , door := .unknown
+  }
 
 def reset (node : DoorNode) : DoorNode :=
   { start with trip := node.trip + 1 }
 
-/-- One table step. The settle time starts again whenever the lock coil turns off. -/
-def feed (node : DoorNode) (input : DoorInput) : DoorNode :=
+-- One table step.
+-- The settle time starts again
+-- whenever the lock coil turns off.
+def feed (node : DoorNode) (input : DoorInput)
+    : DoorNode :=
   let next := node.door.step input
-  { node with door := next, settling := node.settling || (node.door.lockOn && !next.lockOn) }
+  let coilOff := node.door.lockOn && !next.lockOn
+  { node with
+    door := next, settling := node.settling || coilOff }
 
-/-- `none` when the command is refused. An accepted number is recorded even if the table does not move. -/
-def receive (node : DoorNode) (id : NodeId) (command : Command) : Option DoorNode :=
+-- `none` when the command is refused.
+-- An accepted number is recorded
+-- even if the table does not move.
+def receive (node : DoorNode) (id : NodeId)
+    (command : Command) : Option DoorNode :=
   if accepts ⟨id, node.trip⟩ node.last command then
     let node := { node with last := some command.number }
     match command.action with
@@ -46,7 +58,9 @@ def settled (node : DoorNode) : DoorNode :=
   { node with settling := false }
 
 def status (node : DoorNode) (id : NodeId) : Status :=
-  { sender := ⟨id, node.trip⟩, echo := node.last, report := .door node.door }
+  { sender := ⟨id, node.trip⟩
+  , echo := node.last
+  , report := .door node.door }
 
 end DoorNode
 
@@ -64,7 +78,8 @@ def start : DriveNode :=
 def reset (node : DriveNode) : DriveNode :=
   { start with trip := node.trip + 1 }
 
-def receive (node : DriveNode) (command : Command) : Option DriveNode :=
+def receive (node : DriveNode) (command : Command)
+    : Option DriveNode :=
   if accepts ⟨.pixhawk, node.trip⟩ node.last command then
     let node := { node with last := some command.number }
     match command.action with
@@ -74,8 +89,11 @@ def receive (node : DriveNode) (command : Command) : Option DriveNode :=
   else
     none
 
-def status (node : DriveNode) (standing : Bool) : Status :=
-  { sender := ⟨.pixhawk, node.trip⟩, echo := node.last, report := .drive node.permit standing }
+def status (node : DriveNode) (standing : Bool)
+    : Status :=
+  { sender := ⟨.pixhawk, node.trip⟩
+  , echo := node.last
+  , report := .drive node.permit standing }
 
 end DriveNode
 

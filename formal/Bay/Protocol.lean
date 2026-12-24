@@ -14,7 +14,8 @@ instance : ToString NodeId where
     | .locker slot => s!"locker {slot}"
     | .pixhawk => "pixhawk"
 
-/-- The serial number of a node is its `NodeId`: module swap is not modelled yet. -/
+-- The serial number of a node is its `NodeId`:
+-- module swap is not modelled yet.
 structure Address where
   node : NodeId
   trip : Nat
@@ -28,9 +29,13 @@ structure Number where
 instance : ToString Number where
   toString number := s!"{number.trip}.{number.counter}"
 
-def Number.newerThan (number : Number) : Option Number → Bool
+def Number.newerThan (number : Number)
+    : Option Number → Bool
   | none => true
-  | some last => number.trip > last.trip || (number.trip == last.trip && number.counter > last.counter)
+  | some last =>
+    number.trip > last.trip
+      || (number.trip == last.trip
+          && number.counter > last.counter)
 
 inductive Action where
   | openDoor
@@ -65,7 +70,8 @@ structure Status where
   report : Report
   deriving DecidableEq, Hashable, Ord, Repr
 
-def accepts (own : Address) (last : Option Number) (command : Command) : Bool :=
+def accepts (own : Address) (last : Option Number)
+    (command : Command) : Bool :=
   command.dest == own && command.number.newerThan last
 
 end Bay

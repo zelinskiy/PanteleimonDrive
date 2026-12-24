@@ -18,7 +18,8 @@ structure State where
   lockers : List DoorNode
   pixhawk : DriveNode
   cc : CC
-  /-- The bus keeps every message ever sent. Both lists are sorted and have no duplicates. -/
+  -- The bus keeps every message ever sent.
+  -- Both lists are sorted and have no duplicates.
   commands : List Command
   statuses : List Status
   deriving DecidableEq, Hashable, Repr
@@ -48,9 +49,13 @@ instance : ToString Step where
         | none => "none"
       let report := match status.report with
         | .door state => toString state
-        | .drive permit standing => s!"permit {permit}, standing {standing}"
-      s!"CC receives a status of {status.sender.node}: {report}, echo {echo}"
-    | .nodeReceives command => s!"{command.dest.node} receives {command.action} {command.number}"
+        | .drive permit standing =>
+          s!"permit {permit}, standing {standing}"
+      s!"CC receives a status of {status.sender.node}: "
+        ++ s!"{report}, echo {echo}"
+    | .nodeReceives command =>
+      s!"{command.dest.node} receives "
+        ++ s!"{command.action} {command.number}"
     | .nodeScans id => s!"{id} reads its sensor"
     | .timeout id => s!"{id} times out"
     | .lockSettled id => s!"{id} ends its settle time"
@@ -75,49 +80,64 @@ def doorNode? (state : State) : NodeId → Option DoorNode
   | .locker slot => state.lockers[slot]?
   | .pixhawk => none
 
-def setDoorNode (state : State) (id : NodeId) (node : DoorNode) : State :=
+def setDoorNode (state : State) (id : NodeId)
+    (node : DoorNode) : State :=
   match id with
   | .hatch => { state with hatch := node }
-  | .locker slot => { state with lockers := state.lockers.set slot node }
+  | .locker slot =>
+    { state with lockers := state.lockers.set slot node }
   | .pixhawk => state
 
 def statusOf (state : State) : NodeId → Option Status
-  | .pixhawk => some (state.pixhawk.status !state.world.moving)
+  | .pixhawk =>
+    some (state.pixhawk.status !state.world.moving)
   | id => (state.doorNode? id).map (·.status id)
 
-/-- Runs after every step. A coil that is on pulls its bolt in.
-Every node also puts its current status on the bus. A real node sends fewer statuses,
-so the model allows more behaviour than the hardware, never less: delivery is not forced. -/
+-- Runs after every step.
+-- A coil that is on pulls its bolt in.
+-- Every node also puts its current status on the bus.
+-- A real node sends fewer statuses,
+-- so the model allows more behaviour than the hardware,
+-- never less:
+-- delivery is not forced.
 private def sync (state : State) : State :=
-  let world := state.doorIds.foldl (init := state.world) fun world id =>
-    match state.doorNode? id, world.door? id with
-    | some node, some body =>
-      if node.door.lockOn then world.setDoor id { body with boltFree := true } else world
-    | _, _ => world
+  let world :=
+    state.doorIds.foldl (init := state.world)
+      fun world id =>
+        match state.doorNode? id, world.door? id with
+        | some node, some body =>
+          if node.door.lockOn
+          then
+            world.setDoor id { body with boltFree := true }
+          else world
+        | _, _ => world
   let state := { state with world }
-  let statuses := state.nodeIds.foldl (init := state.statuses) fun statuses id =>
-    match state.statusOf id with
-    | some status => insertSorted status statuses
-    | none => statuses
+  let statuses :=
+    state.nodeIds.foldl (init := state.statuses)
+      fun statuses id =>
+        match state.statusOf id with
+        | some status => insertSorted status statuses
+        | none => statuses
   { state with statuses }
 
 def start (lockers : Nat) : State :=
-  sync {
-    world := .start lockers
-    hatch := .start
-    lockers := List.replicate lockers .start
-    pixhawk := .start
-    cc := .start lockers
-    commands := []
-    statuses := []
-  }
+  sync
+    { world := .start lockers
+    , hatch := .start
+    , lockers := List.replicate lockers .start
+    , pixhawk := .start
+    , cc := .start lockers
+    , commands := []
+    , statuses := []
+    }
 
-/-- `none` when the step is not possible in this state. -/
+-- `none` when the step is not possible in this state.
 def apply (state : State) (step : Step) : Option State :=
   sync <$> match step with
   | .ccSends id action => do
     let (cc, command) ← state.cc.send id action
-    some { state with cc, commands := insertSorted command state.commands }
+    let commands := insertSorted command state.commands
+    some { state with cc, commands }
   | .ccReceives status => do
     guard (state.statuses.contains status)
     some { state with cc := state.cc.receive status }
@@ -139,7 +159,9 @@ def apply (state : State) (step : Step) : Option State :=
     let node ← state.doorNode? id
     guard (node.door.lockOn || node.door.motorOn)
     some (state.setDoorNode id node.timeout)
-  -- Assumption: the settle time is longer than the bolt needs to return.
+  -- Assumption:
+  -- the settle time is longer
+  -- than the bolt needs to return.
   | .lockSettled id => do
     let node ← state.doorNode? id
     let body ← state.world.door? id
@@ -149,23 +171,30 @@ def apply (state : State) (step : Step) : Option State :=
     let node ← state.doorNode? id
     let body ← state.world.door? id
     guard (body.boltFree && !node.door.lockOn)
-    some { state with world := state.world.setDoor id { body with boltFree := false } }
-  -- Assumption: a shut door opens only while its bolt is pulled in.
+    let body := { body with boltFree := false }
+    some { state with world := state.world.setDoor id body }
+  -- Assumption:
+  -- a shut door opens only while its bolt is pulled in.
   | .doorOpens id => do
     let body ← state.world.door? id
     guard (body.shut && body.boltFree)
-    some { state with world := state.world.setDoor id { body with shut := false } }
+    let body := { body with shut := false }
+    some { state with world := state.world.setDoor id body }
   | .doorShuts id => do
     let body ← state.world.door? id
     guard !body.shut
-    some { state with world := state.world.setDoor id { body with shut := true } }
-  -- Assumption: the rover starts to move only with a drive permit.
+    let body := { body with shut := true }
+    some { state with world := state.world.setDoor id body }
+  -- Assumption:
+  -- the rover starts to move only with a drive permit.
   | .roverStarts => do
     guard (state.pixhawk.permit && !state.world.moving)
-    some { state with world := { state.world with moving := true } }
+    let world := { state.world with moving := true }
+    some { state with world }
   | .roverStops => do
     guard state.world.moving
-    some { state with world := { state.world with moving := false } }
+    let world := { state.world with moving := false }
+    some { state with world }
   | .nodeResets .pixhawk =>
     some { state with pixhawk := state.pixhawk.reset }
   | .nodeResets id => do
@@ -175,18 +204,32 @@ def apply (state : State) (step : Step) : Option State :=
     some { state with cc := state.cc.reset }
 
 def candidates (state : State) : List Step :=
-  let actions : List Action := [.openDoor, .closeDoor, .allowDrive, .revokeDrive, .confirm]
-  state.nodeIds.flatMap (fun id => actions.map (Step.ccSends id))
+  let actions : List Action :=
+    [ .openDoor
+    , .closeDoor
+    , .allowDrive
+    , .revokeDrive
+    , .confirm
+    ]
+  state.nodeIds.flatMap
+      (fun id => actions.map (Step.ccSends id))
     ++ state.statuses.map .ccReceives
     ++ state.commands.map .nodeReceives
     ++ state.doorIds.flatMap (fun id =>
-      [.nodeScans id, .timeout id, .lockSettled id, .boltReturns id, .doorOpens id, .doorShuts id])
+      [ .nodeScans id
+      , .timeout id
+      , .lockSettled id
+      , .boltReturns id
+      , .doorOpens id
+      , .doorShuts id
+      ])
     ++ [.roverStarts, .roverStops]
     ++ state.nodeIds.map .nodeResets
     ++ [.ccResets]
 
 def successors (state : State) : List (Step × State) :=
-  state.candidates.filterMap fun step => (state.apply step).map (step, ·)
+  state.candidates.filterMap fun step =>
+    (state.apply step).map (step, ·)
 
 end State
 
