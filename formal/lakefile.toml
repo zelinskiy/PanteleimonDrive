@@ -1,0 +1,10 @@
+name = "bay"
+defaultTargets = ["bay"]
+
+[[lean_lib]]
+name = "Bay"
+globs = ["Bay.+"]
+
+[[lean_exe]]
+name = "bay"
+root = "Main"

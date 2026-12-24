@@ -1,6 +1,6 @@
 # Cargo bay formal model
 
-Status: draft for review, 2026-12-24. No Lean or C code exists yet.
+Status: draft for review, 2026-12-24. A first slice of the model runs in Lean, see [../README.md](../README.md). There are no proofs, no generated tables and no C code yet.
 
 The cargo bay is modelled as one transition system: a state, an initial state and a list of allowed steps. Safety properties are to be proved for every reachable state, for any number of lockers and any sequence of faults.
 
