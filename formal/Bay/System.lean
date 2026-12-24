@@ -18,8 +18,8 @@ structure State where
   lockers : List DoorNode
   pixhawk : DriveNode
   cc : CC
-  -- The bus keeps every message ever sent.
-  -- Both lists are sorted and have no duplicates.
+  /-- The bus keeps every message ever sent.
+  Both lists are sorted and have no duplicates. -/
   commands : List Command
   statuses : List Status
   deriving DecidableEq, Hashable, Repr
@@ -93,13 +93,13 @@ def statusOf (state : State) : NodeId → Option Status
     some (state.pixhawk.status !state.world.moving)
   | id => (state.doorNode? id).map (·.status id)
 
--- Runs after every step.
--- A coil that is on pulls its bolt in.
--- Every node also puts its current status on the bus.
--- A real node sends fewer statuses,
--- so the model allows more behaviour than the hardware,
--- never less:
--- delivery is not forced.
+/-- Runs after every step.
+A coil that is on pulls its bolt in.
+Every node also puts its current status on the bus.
+A real node sends fewer statuses,
+so the model allows more behaviour than the hardware,
+never less:
+delivery is not forced. -/
 def sync (state : State) : State :=
   let world :=
     state.doorIds.foldl (init := state.world)
@@ -131,7 +131,7 @@ def start (lockers : Nat) : State :=
     , statuses := []
     }
 
--- `none` when the step is not possible in this state.
+/-- `none` when the step is not possible in this state. -/
 def apply (state : State) (step : Step) : Option State :=
   sync <$> match step with
   | .ccSends id action => do

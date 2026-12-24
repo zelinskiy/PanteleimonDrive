@@ -3,17 +3,17 @@ import Bay.Props
 
 namespace Bay
 
--- The search is exhaustive within these limits.
--- The total number of commands is not limited.
+/-- The search is exhaustive within these limits.
+The total number of commands is not limited. -/
 structure Limits where
-  -- Commands on the bus at one time
-  -- that a node would still accept.
+  /-- Commands on the bus at one time
+  that a node would still accept. -/
   pending : Nat
-  -- Resets of nodes and CC in one run.
+  /-- Resets of nodes and CC in one run. -/
   resets : Nat
-  -- Steps away from a starting state.
-  -- Without it the search runs
-  -- until no new state is left.
+  /-- Steps away from a starting state.
+  Without it the search runs
+  until no new state is left. -/
   depth : Option Nat := none
 
 structure Config where
@@ -33,16 +33,16 @@ def wouldAccept (state : State) (command : Command)
     (state.doorNode? id).any fun node =>
       accepts ⟨id, node.trip⟩ node.last command
 
--- Removes the messages that can never matter again
--- and the details that CC never reads.
--- A refused command stays refused,
--- because trip counters and accepted numbers only grow.
--- A status that does not echo the last number
--- sent to its node will never be trusted,
--- because every later number of CC is new.
--- Such a status is kept only while it can teach CC
--- a newer address, and then without its content.
--- Of a trusted status CC reads only the belief it gives.
+/-- Removes the messages that can never matter again
+and the details that CC never reads.
+A refused command stays refused,
+because trip counters and accepted numbers only grow.
+A status that does not echo the last number
+sent to its node will never be trusted,
+because every later number of CC is new.
+Such a status is kept only while it can teach CC
+a newer address, and then without its content.
+Of a trusted status CC reads only the belief it gives. -/
 private def prune (state : State) : State :=
   let blank (id : NodeId) : Report :=
     match id with
@@ -86,13 +86,13 @@ private def numbersOf (state : State) (id : NodeId)
   all.foldl (init := []) fun sorted number =>
     insertSorted number sorted
 
--- Makes equal situations equal states.
--- Numbers are only compared within one node,
--- so for each node the numbers in use
--- are replaced by 1, 2, 3 in the same order.
--- CC then counts from zero in a later trip,
--- which keeps its next number greater than all of them:
--- this is what its stored trip counter guarantees.
+/-- Makes equal situations equal states.
+Numbers are only compared within one node,
+so for each node the numbers in use
+are replaced by 1, 2, 3 in the same order.
+CC then counts from zero in a later trip,
+which keeps its next number greater than all of them:
+this is what its stored trip counter guarantees. -/
 def canonical (state : State) : State :=
   let state := state.prune
   let inUse := state.nodeIds.map fun id =>
@@ -152,21 +152,21 @@ def Config.successors (config : Config) (limits : Limits)
 
 inductive Outcome where
   | safe (states : Nat)
-  -- `origin` is the index of the starting state
-  -- that the trace begins in.
+  /-- `origin` is the index of the starting state
+  that the trace begins in. -/
   | violation
     (property : String) (origin : Nat) (trace : List Step)
 
--- How many states one task expands.
+/-- How many states one task expands. -/
 private def chunkSize : Nat := 1024
 
--- How many tasks run before their results are merged.
+/-- How many tasks run before their results are merged. -/
 private def batchTasks : Nat := 16
 
--- Milliseconds between two progress lines.
+/-- Milliseconds between two progress lines. -/
 private def reportEvery : Nat := 5000
 
--- A state with its hash, computed once inside a task.
+/-- A state with its hash, computed once inside a task. -/
 private structure Key where
   hash : UInt64
   config : Config
@@ -186,11 +186,11 @@ private structure Entry where
   path : List Step
   violation : Option String := none
 
--- Runs in a task.
--- It does not read the set of seen states:
--- only the merging thread does.
--- Repeats inside one chunk are dropped here,
--- so that less work is left for the merging thread.
+/-- Runs in a task.
+It does not read the set of seen states:
+only the merging thread does.
+Repeats inside one chunk are dropped here,
+so that less work is left for the merging thread. -/
 private def expand (limits : Limits) (entries : Array Entry)
     : Array Entry := Id.run do
   let mut own : Std.HashSet Key := {}
@@ -209,12 +209,12 @@ private def expand (limits : Limits) (entries : Array Entry)
           violation := config.state.violated }
   return found
 
--- Breadth-first search from all starting states at once,
--- over every order of steps within the limits.
--- The states of one depth are expanded in parallel
--- and merged in their original order.
--- So the result does not depend on the number of threads,
--- and the first violation found has a shortest trace.
+/-- Breadth-first search from all starting states at once,
+over every order of steps within the limits.
+The states of one depth are expanded in parallel
+and merged in their original order.
+So the result does not depend on the number of threads,
+and the first violation found has a shortest trace. -/
 def search (starts : List State) (limits : Limits)
     : IO Outcome := do
   let mut seen : Std.HashSet Key := {}
@@ -270,10 +270,10 @@ def search (starts : List State) (limits : Limits)
 
 inductive Move where
   | step (taken : Step)
-  -- CC receives the current status of the node.
+  /-- CC receives the current status of the node. -/
   | hears (id : NodeId)
-  -- The node receives the last command
-  -- that CC sent to it.
+  /-- The node receives the last command
+  that CC sent to it. -/
   | delivers (id : NodeId)
 
 def Move.toStep (state : State)
@@ -287,8 +287,8 @@ def Move.toStep (state : State)
       command.dest.node == id && command.number == number
     some (.nodeReceives command)
 
--- One delivery with two lockers:
--- open the hatch, open locker 0, close both, drive.
+/-- One delivery with two lockers:
+open the hatch, open locker 0, close both, drive. -/
 def delivery : List Move :=
   let closes (id : NodeId) : List Move :=
     [ .step (.doorShuts id)
@@ -332,12 +332,12 @@ def delivery : List Move :=
   , .step .roverStarts
   ]
 
--- Runs the delivery and returns its steps
--- and every state on the way, the first one included.
--- It fails if a move is not possible,
--- a property is violated, locker 0 never opens,
--- or the rover does not end up moving
--- with every door latched.
+/-- Runs the delivery and returns its steps
+and every state on the way, the first one included.
+It fails if a move is not possible,
+a property is violated, locker 0 never opens,
+or the rover does not end up moving
+with every door latched. -/
 def runDelivery
     : Except String (List Step × List State) := do
   let mut state := State.start 2

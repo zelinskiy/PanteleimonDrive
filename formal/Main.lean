@@ -40,9 +40,9 @@ def checkAll (lockers : Nat) (limits : Limits)
   (← IO.getStdout).flush
   timed (search [State.start lockers] limits)
 
--- Checks every run that leaves the delivery
--- at any of its steps
--- and then goes on for a bounded number of steps.
+/-- Checks every run that leaves the delivery
+at any of its steps
+and then goes on for a bounded number of steps. -/
 def checkAroundDelivery (states : List State)
     (limits : Limits) : IO Bool := do
   let depth := limits.depth.getD 0

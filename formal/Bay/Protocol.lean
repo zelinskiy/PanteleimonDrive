@@ -14,8 +14,8 @@ instance : ToString NodeId where
     | .locker slot => s!"locker {slot}"
     | .pixhawk => "pixhawk"
 
--- The serial number of a node is its `NodeId`:
--- module swap is not modelled yet.
+/-- The serial number of a node is its `NodeId`:
+module swap is not modelled yet. -/
 structure Address where
   node : NodeId
   trip : Nat

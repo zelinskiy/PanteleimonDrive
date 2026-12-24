@@ -8,11 +8,18 @@ namespace Bay
 
 namespace DoorState
 
+/-- The table turns the lock coil on
+only for an open command.
+So no other input can break `View.Safe`. -/
 theorem lockOn_step {door : DoorState} {input : DoorInput}
     (on : (door.step input).lockOn = true) :
     door.lockOn = true ∨ input = .cmdOpen := by
   cases door <;> cases input <;> simp_all [step, lockOn]
 
+/-- The table reaches Closed only from Closed
+or by a closed sensor with the coil off.
+Used to show that a node reports Closed
+only for a latched door. -/
 theorem closed_step {door : DoorState} {input : DoorInput}
     (eq : door.step input = .closed) :
     (door = .closed ∧ input ≠ .cmdOpen)
@@ -22,6 +29,8 @@ theorem closed_step {door : DoorState} {input : DoorInput}
 
 end DoorState
 
+/-- "Newer" as plain inequalities,
+so that `omega` can compare command numbers. -/
 theorem Number.newerThan_some {number last : Number} :
     number.newerThan (some last) = true
       ↔ last.trip < number.trip
@@ -29,6 +38,9 @@ theorem Number.newerThan_some {number last : Number} :
           ∧ last.counter < number.counter) := by
   simp [Number.newerThan]
 
+/-- A node accepts a command
+if the address is its own and the number is newer.
+Splits the check into two facts for the proofs. -/
 theorem accepts_iff
     {own : Address} {last : Option Number}
     {command : Command} :
@@ -37,6 +49,9 @@ theorem accepts_iff
         ∧ command.number.newerThan last = true := by
   simp [accepts]
 
+/-- An issued number stays issued
+when CC counts one command further.
+Used when CC sends a command. -/
 theorem Number.issued_next {number : Number}
     {ccTrip counter : Nat}
     (issued : number.issued ccTrip counter) :
@@ -44,6 +59,9 @@ theorem Number.issued_next {number : Number}
   unfold Number.issued at *
   omega
 
+/-- An issued number stays issued
+when CC resets and starts a new trip.
+Used in `good_ccResets`. -/
 theorem Number.issued_reset {number : Number}
     {ccTrip counter : Nat}
     (issued : number.issued ccTrip counter) :
@@ -51,6 +69,9 @@ theorem Number.issued_reset {number : Number}
   unfold Number.issued at *
   omega
 
+/-- Only the report "closed" makes CC believe "closed".
+Used in `good_hears`
+to trace the belief back to a status. -/
 theorem Report.closed_of_belief {report : Report}
     (eq : report.belief = .closed) :
     report = .door .closed := by
@@ -60,7 +81,7 @@ theorem Report.closed_of_belief {report : Report}
     cases permit <;> cases standing <;>
       simp_all [Report.belief]
 
--- What `CC.receive` writes into the link of the sender.
+/-- What `CC.receive` writes into the link of the sender. -/
 def Link.hear (link : Link) (status : Status) : Link :=
   let trip := match link.trip with
     | some known => max known status.sender.trip
@@ -73,6 +94,9 @@ def Link.hear (link : Link) (status : Status) : Link :=
     else link.belief
   { link with trip := some trip, belief }
 
+/-- `CC.receive` changes one link, by `Link.hear`.
+Used in `inv_ccReceives`
+to reduce the step to one door. -/
 theorem CC.receive_eq
     {cc : CC} {status : Status} {link : Link}
     (there : cc.link? status.sender.node = some link) :
@@ -85,9 +109,10 @@ theorem CC.receive_eq
 
 namespace View
 
--- One step of the door table.
--- A closed sensor needs a shut door after the settle time.
--- An open command needs a door that CC does not trust.
+/-- One step of the door table keeps the invariant.
+A closed sensor needs a shut door after the settle time.
+An open command needs a door that CC does not trust.
+The base for commands, sensor scans and timeouts. -/
 theorem good_feed {view : View} (good : view.Good)
     (input : DoorInput)
     (shut : input = .sensorClosed →
@@ -131,7 +156,10 @@ theorem good_feed {view : View} (good : view.Good)
         · exact absurd trusted (refused opened)
   }
 
--- The node records the number of an accepted command.
+/-- Recording the number of an accepted command
+keeps the invariant.
+A larger last number only makes the node refuse more.
+The first half of `good_receive`. -/
 theorem good_record {view : View} (good : view.Good)
     {command : Command} (mem : command ∈ view.commands)
     (accepted :
@@ -176,6 +204,11 @@ theorem good_record {view : View} (good : view.Good)
       simp [this] at before
   }
 
+/-- A door node receives a command.
+While CC trusts the door,
+the node refuses every open command on the bus,
+so an accepted one cannot break P1.
+Used for the rule `doorReceives`. -/
 theorem good_receive {view : View} (good : view.Good)
     {command : Command} {next : DoorNode}
     (mem : command ∈ view.commands)
@@ -201,6 +234,10 @@ theorem good_receive {view : View} (good : view.Good)
     · exact recorded
   · cases accepted
 
+/-- A door node reads its sensor.
+The debounce passes "closed" on
+only for a shut door after the settle time.
+Used for the rule `nodeScans`. -/
 theorem good_scan {view : View} (good : view.Good) :
     Good
       { view with
@@ -217,10 +254,16 @@ theorem good_scan {view : View} (good : view.Good) :
   · exact good_feed good .sensorOpen (by simp) (by simp)
   · exact good
 
+/-- A door node times out.
+Used for the rule `timeout`. -/
 theorem good_timeout {view : View} (good : view.Good) :
     Good { view with node := view.node.timeout } :=
   good_feed good .timeout (by simp) (by simp)
 
+/-- The settle time ends.
+The bolt must be back by then,
+which is an assumption about the hardware.
+Used for the rule `lockSettled`. -/
 theorem good_settled {view : View} (good : view.Good)
     (returned : view.body.boltFree = false) :
     Good { view with node := view.node.settled } :=
@@ -231,8 +274,10 @@ theorem good_settled {view : View} (good : view.Good)
       simp [returned] at free
   }
 
--- After a reset the node has a new trip,
--- and no command on the bus is addressed to it.
+/-- A door node resets.
+It has a new trip,
+and no command on the bus is addressed to it.
+Used for the rule `doorResets`. -/
 theorem good_reset {view : View} (good : view.Good) :
     Good { view with node := view.node.reset } :=
   { good with
@@ -263,6 +308,9 @@ theorem good_reset {view : View} (good : view.Good) :
       omega
   }
 
+/-- The bolt returns.
+A latched door stays latched.
+Used for the rule `boltReturns`. -/
 theorem good_boltReturns {view : View} (good : view.Good) :
     Good
       { view with
@@ -284,6 +332,10 @@ theorem good_boltReturns {view : View} (good : view.Good) :
       exact latched.1
   }
 
+/-- A door opens while its bolt is pulled in.
+Such a door is not latched,
+so CC does not trust it.
+Used for the rule `doorOpens`. -/
 theorem good_doorOpens {view : View} (good : view.Good)
     (free : view.body.boltFree = true) :
     Good
@@ -300,6 +352,10 @@ theorem good_doorOpens {view : View} (good : view.Good)
       simp [DoorBody.latched, free] at latched
   }
 
+/-- An open door is shut.
+It was not latched,
+so CC does not trust it.
+Used for the rule `doorShuts`. -/
 theorem good_doorShuts {view : View} (good : view.Good)
     (isOpen : view.body.shut = false) :
     Good
@@ -316,10 +372,11 @@ theorem good_doorShuts {view : View} (good : view.Good)
       simp [DoorBody.latched, isOpen] at latched
   }
 
--- CC sends a command to this door.
--- No status on the bus echoes the new number yet,
--- so trust can only come from what CC believed before,
--- and CC drops that when the command is "open".
+/-- CC sends a command to this door.
+No status on the bus echoes the new number yet,
+so trust can only come from what CC believed before,
+and CC drops that when the command is "open".
+Used in `inv_ccSends`. -/
 theorem good_sendHere {view : View} (good : view.Good)
     {action : Action} {trip : Nat}
     {commands : List Command}
@@ -393,7 +450,10 @@ theorem good_sendHere {view : View} (good : view.Good)
         omega
   }
 
--- CC sends a command to another node.
+/-- CC sends a command to another node.
+This door would not accept it,
+since the address is not its own.
+Used in `inv_ccSends`. -/
 theorem good_sendElsewhere {view : View}
     (good : view.Good) {commands : List Command}
     (added : ∀ command ∈ commands,
@@ -433,9 +493,10 @@ theorem good_sendElsewhere {view : View}
       · exact noOpen command old isOpen
   }
 
--- CC receives a status of this door.
--- If the status makes CC trust that the door is closed,
--- the door was already `Trusted` because of this status.
+/-- CC receives a status of this door.
+If the status makes CC trust that the door is closed,
+the door was already `Trusted` because of this status.
+Used in `inv_ccReceives`. -/
 theorem good_hears {view : View} (good : view.Good)
     {status : Status} (mem : status ∈ view.statuses)
     (here : status.sender.node = view.id) :
@@ -471,7 +532,10 @@ theorem good_hears {view : View} (good : view.Good)
       · exact .inr viaStatus
   }
 
--- CC resets and forgets everything about the door.
+/-- CC resets and forgets everything about the door.
+With no belief and no sent number
+it trusts nothing.
+Used in `inv_ccResets`. -/
 theorem good_ccResets {view : View} (good : view.Good) :
     Good
       { view with
@@ -505,11 +569,12 @@ theorem good_ccResets {view : View} (good : view.Good) :
         simp [none] at isSome
   }
 
--- `sync` pulls the bolt in where the coil is on
--- and publishes the current status of the node.
--- A current status that would make CC trust the door
--- says Closed and echoes the last number CC sent,
--- so no command on the bus is newer than it.
+/-- `sync` pulls the bolt in where the coil is on
+and publishes the current status of the node.
+A current status that would make CC trust the door
+says Closed and echoes the last number CC sent,
+so no command on the bus is newer than it.
+Used in `inv_sync`, which ends every rule. -/
 theorem good_sync {view : View} (good : view.Good)
     {body : DoorBody} {statuses : List Status}
     (pulled :
@@ -600,8 +665,9 @@ theorem good_sync {view : View} (good : view.Good)
       exact latched
   }
 
--- At the start every door is shut, CC knows nothing
--- and the bus is empty.
+/-- At the start every door is shut, CC knows nothing
+and the bus is empty.
+The base case for one door, used in `inv_start`. -/
 theorem good_start (id : NodeId) :
     Good
       { id

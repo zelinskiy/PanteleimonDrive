@@ -6,8 +6,8 @@ inductive Belief where
   | nothing
   | closed
   | opened
-  -- The drive permit is revoked
-  -- and the measured speed is zero.
+  /-- The drive permit is revoked
+  and the measured speed is zero. -/
   | stopped
   deriving DecidableEq, Hashable, Repr
 
@@ -17,15 +17,15 @@ def Report.belief : Report → Belief
   | .drive false true => .stopped
   | _ => .nothing
 
--- CC stops trusting a state at the moment
--- it sends a command that can change it.
+/-- CC stops trusting a state at the moment
+it sends a command that can change it. -/
 def Action.undermines : Action → Belief → Bool
   | .openDoor, .closed => true
   | .closeDoor, .opened => true
   | .allowDrive, .stopped => true
   | _, _ => false
 
--- What CC remembers about one node.
+/-- What CC remembers about one node. -/
 structure Link where
   trip : Option Nat
   sent : Option Number
@@ -76,8 +76,8 @@ def believes (cc : CC) (id : NodeId)
 def allLockersClosed (cc : CC) : Bool :=
   cc.lockers.all (·.belief == .closed)
 
--- The permission table of docs/cargo-bay-model.md,
--- without faulty marks and the hatch hold.
+/-- The permission table of docs/cargo-bay-model.md,
+without faulty marks and the hatch hold. -/
 def allowed (cc : CC) : NodeId → Action → Bool
   | .hatch, .openDoor => cc.believes .pixhawk .stopped
   | .locker _, .openDoor =>
@@ -91,8 +91,8 @@ def allowed (cc : CC) : NodeId → Action → Bool
   | _, .confirm => true
   | _, _ => false
 
--- `none` when CC does not know the address of the node
--- yet or the action is not allowed.
+/-- `none` when CC does not know the address of the node
+yet or the action is not allowed. -/
 def send (cc : CC) (id : NodeId) (action : Action)
     : Option (CC × Command) := do
   let link ← cc.link? id
@@ -109,9 +109,9 @@ def send (cc : CC) (id : NodeId) (action : Action)
     cc.setLink id { link with sent := some number, belief }
   some (cc, { dest := ⟨id, trip⟩, number, action })
 
--- Any status teaches CC the address of its sender.
--- Only a status that echoes the last sent number
--- is trusted.
+/-- Any status teaches CC the address of its sender.
+Only a status that echoes the last sent number
+is trusted. -/
 def receive (cc : CC) (status : Status) : CC :=
   match cc.link? status.sender.node with
   | none => cc

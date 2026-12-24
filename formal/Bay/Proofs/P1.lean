@@ -10,6 +10,9 @@ namespace Bay
 
 open State
 
+/-- The invariant of one door,
+taken from the invariant of the system.
+The proofs below use it to call the `good_` lemmas. -/
 theorem Inv.at
     {lockers : Nat} {state : State} {id : NodeId}
     {node : DoorNode} {body : DoorBody} {link : Link}
@@ -32,7 +35,9 @@ theorem Inv.at
         , known
         ])
 
--- A step that changes the node of one door.
+/-- A step that changes the node of one door
+keeps the invariant if that door stays good.
+The other doors need no proof. -/
 theorem inv_setDoorNode
     {lockers : Nat} {state : State} {id : NodeId}
     {node next : DoorNode}
@@ -71,7 +76,9 @@ theorem inv_setDoorNode
   · rw [doorNode?_setDoorNode_ne same] at found'
     exact inv.at found' there known
 
--- A step that changes the body of one door.
+/-- A step that changes the body of one door
+keeps the invariant if that door stays good.
+The other doors need no proof. -/
 theorem inv_setDoor
     {lockers : Nat} {state : State} {id : NodeId}
     {body next : DoorBody}
@@ -106,6 +113,9 @@ theorem inv_setDoor
   · rw [World.door?_setDoor_ne same] at there'
     exact inv.at found there' known
 
+/-- CC sends a command.
+The addressed door is covered by `good_sendHere`,
+the others by `good_sendElsewhere`. -/
 theorem inv_ccSends
     {lockers : Nat} {state : State} {id : NodeId}
     {action : Action} {cc : CC} {command : Command}
@@ -148,6 +158,9 @@ theorem inv_ccSends
     · exact .inl (fun eq => same eq.symm)
     · exact .inr old
 
+/-- CC receives a status.
+Only the link of the sender changes.
+A status of an unknown node changes nothing. -/
 theorem inv_ccReceives
     {lockers : Nat} {state : State} {status : Status}
     (inv : Inv lockers state)
@@ -183,6 +196,9 @@ theorem inv_ccReceives
     · rw [CC.link?_setLink_ne same] at known'
       exact inv.at found there known'
 
+/-- CC resets.
+The links of all doors become blank at once,
+so every door needs `good_ccResets`. -/
 theorem inv_ccResets
     {lockers : Nat} {state : State}
     (inv : Inv lockers state) :
@@ -217,6 +233,9 @@ theorem inv_ccResets
   obtain ⟨rfl, link, known⟩ := blank
   exact View.good_ccResets (inv.at found there known)
 
+/-- `sync` keeps the invariant.
+Every rule ends with `sync`,
+so every case of `inv_trans` uses it. -/
 theorem inv_sync
     {lockers : Nat} {state : State}
     (inv : Inv lockers state) :
@@ -250,6 +269,8 @@ theorem inv_sync
       rw [here] at current
       exact current node found
 
+/-- The invariant holds at the start.
+The base case of `inv_reachable`. -/
 theorem inv_start (lockers : Nat) :
     Inv lockers (State.start lockers) := by
   show Inv lockers (sync _)
@@ -288,7 +309,9 @@ theorem inv_start (lockers : Nat) :
     exact View.good_start (.locker slot)
   | pixhawk => simp [doorNode?] at found
 
--- Every rule keeps the invariant.
+/-- Every rule keeps the invariant.
+The step case of `inv_reachable`,
+with one case for each rule of `Trans`. -/
 theorem inv_trans
     {lockers : Nat} {state next : State} {step : Step}
     (inv : Inv lockers state)
@@ -346,6 +369,9 @@ theorem inv_trans
     exact View.good_reset (inv.at found there known)
   | ccResets => exact inv_sync (inv_ccResets inv)
 
+/-- The invariant holds in every reachable state.
+Induction over the run:
+`inv_start` is the base, `inv_trans` is the step. -/
 theorem inv_reachable
     {lockers : Nat} {state : State}
     (reachable : Reachable lockers state) :
@@ -354,6 +380,9 @@ theorem inv_reachable
   | start => exact inv_start lockers
   | step _ trans inv => exact inv_trans inv trans
 
+/-- The invariant implies P1.
+It turns the statement about views
+into the check `State.p1` that the search also runs. -/
 theorem p1_of_inv
     {lockers : Nat} {state : State}
     (inv : Inv lockers state) :
@@ -398,9 +427,11 @@ theorem p1_of_inv
     have off : node.door.lockOn = false := off
     simp [latched, off]
 
--- P1 holds in every reachable state:
--- if CC trusts that a door is closed,
--- the door is latched and its lock coil is off.
+/-- P1 holds in every reachable state:
+if CC trusts that a door is closed,
+the door is latched and its lock coil is off.
+This is the main result,
+for any number of lockers and a run of any length. -/
 theorem p1_holds
     {lockers : Nat} {state : State}
     (reachable : Reachable lockers state) :

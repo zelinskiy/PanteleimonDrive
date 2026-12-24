@@ -4,9 +4,9 @@ namespace Bay
 
 structure DoorBody where
   shut : Bool
-  -- The lock bolt is pulled in,
-  -- so the door can swing open.
-  -- It stays so for a while after the coil turns off.
+  /-- The lock bolt is pulled in,
+  so the door can swing open.
+  It stays so for a while after the coil turns off. -/
   boltFree : Bool
   deriving DecidableEq, Hashable, Repr
 

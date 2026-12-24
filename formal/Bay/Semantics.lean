@@ -4,13 +4,13 @@ namespace Bay
 
 open State
 
--- The small-step semantics as inference rules.
--- `Trans state step next` reads:
--- `step` can happen in `state` and leads to `next`.
--- The premises of a rule are the conditions of the step.
--- Every rule ends with `sync`.
--- A received command and a reset have two rules each:
--- one for a door node and one for the Pixhawk.
+/-- The small-step semantics as inference rules.
+`Trans state step next` reads:
+`step` can happen in `state` and leads to `next`.
+The premises of a rule are the conditions of the step.
+Every rule ends with `sync`.
+A received command and a reset have two rules each:
+one for a door node and one for the Pixhawk. -/
 inductive Trans : State → Step → State → Prop where
   | ccSends
     {state : State} {id : NodeId} {action : Action}
@@ -127,8 +127,8 @@ inductive Trans : State → Step → State → Prop where
     Trans state .ccResets
       (sync { state with cc := state.cc.reset })
 
--- Every state the system can get into,
--- with any number of lockers.
+/-- Every state the system can get into,
+with any number of lockers. -/
 inductive Reachable (lockers : Nat) : State → Prop where
   | start : Reachable lockers (State.start lockers)
   | step
@@ -137,6 +137,9 @@ inductive Reachable (lockers : Nat) : State → Prop where
     Trans state step next →
     Reachable lockers next
 
+/-- A `guard` followed by more work is an `if`.
+It lets `simp` read the conditions of `apply`
+in the proof of `trans_iff_apply`. -/
 private theorem guard_bind {α : Type}
     {cond : Prop} [Decidable cond]
     (rest : Unit → Option α) :
@@ -145,8 +148,11 @@ private theorem guard_bind {α : Type}
   unfold guard
   split <;> rfl
 
--- The rules describe the same steps
--- as the function `apply` that the search runs.
+/-- The rules allow exactly the steps
+that the function `apply` allows.
+So the proofs about `Trans`
+and the search, which runs `apply`,
+speak about the same system. -/
 theorem trans_iff_apply
     {state next : State} {step : Step} :
     Trans state step next
