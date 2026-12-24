@@ -20,6 +20,8 @@ Today's firmware uses one-byte commands without a number and sends no reply. Thi
 - A **trip counter** counts starts. It is stored in non-volatile memory and increased before the first message after a start.
 - The **message counter** grows with every new command of CC and starts again after a CC reset. It need not be stored.
 - Numbers are compared by the trip counter first, then by the message counter.
+- Both counters are 32-bit unsigned integers (`UInt32` in the Lean model, `uint32_t` in C). A counter never wraps around. CC sends no command while its message counter is at the maximum, until it restarts with a new trip. A node or CC whose trip counter is at the maximum cannot start again.
+- At the maximum a restart leaves the node **halted**: its lock coil and motor are off (the Pixhawk gives no drive permit), it ignores every command and sends no status. A halted CC sends and receives nothing. A halted node stays halted until the module is serviced. The Lean model has this state (`halted`), and a reset at the maximum is a step into it.
 
 The terms come from [AUTOSAR SecOC](https://research.chalmers.se/publication/517815/file/517815_Fulltext.pdf), which uses such counters for the same purpose. Message authentication is left out.
 

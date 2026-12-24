@@ -53,21 +53,25 @@ theorem accepts_iff
 when CC counts one command further.
 Used when CC sends a command. -/
 theorem Number.issued_next {number : Number}
-    {ccTrip counter : Nat}
+    {ccTrip counter : UInt32}
+    (small : counter < maxCount)
     (issued : number.issued ccTrip counter) :
     number.issued ccTrip (counter + 1) := by
+  have := toNat_succ small
   unfold Number.issued at *
-  omega
+  uomega
 
 /-- An issued number stays issued
 when CC resets and starts a new trip.
 Used in `good_ccResets`. -/
 theorem Number.issued_reset {number : Number}
-    {ccTrip counter : Nat}
+    {ccTrip counter : UInt32}
+    (small : ccTrip < maxCount)
     (issued : number.issued ccTrip counter) :
     number.issued (ccTrip + 1) 0 := by
+  have := toNat_succ small
   unfold Number.issued at *
-  omega
+  uomega
 
 /-- Only the report "closed" makes CC believe "closed".
 Used in `good_hears`
@@ -187,6 +191,9 @@ theorem good_record {view : View} (good : view.Good)
       intro trusted
       obtain ⟨latched, off, noOpen⟩ := good.safe trusted
       refine ⟨latched, off, ?_⟩
+      rcases noOpen with halted | noOpen
+      · exact .inl halted
+      refine .inr ?_
       intro other otherMem isOpen
       refine Bool.eq_false_iff.mpr fun again => ?_
       obtain ⟨dest, newer⟩ := accepts_iff.mp again
@@ -200,7 +207,7 @@ theorem good_record {view : View} (good : view.Good)
         | some earlier =>
           rw [last] at first
           rw [Number.newerThan_some] at newer first ⊢
-          omega
+          uomega
       simp [this] at before
   }
 
@@ -212,6 +219,7 @@ Used for the rule `doorReceives`. -/
 theorem good_receive {view : View} (good : view.Good)
     {command : Command} {next : DoorNode}
     (mem : command ∈ view.commands)
+    (live : view.node.halted = false)
     (accepted :
       view.node.receive view.id command = some next) :
     Good { view with node := next } := by
@@ -222,7 +230,10 @@ theorem good_receive {view : View} (good : view.Good)
     have refused :
         command.action = .openDoor → ¬view.Trusted := by
       intro isOpen trusted
-      have no := (good.safe trusted).2.2 command mem isOpen
+      rcases (good.safe trusted).2.2 with halted | noOpen
+      · rw [live] at halted
+        cases halted
+      have no := noOpen command mem isOpen
       simp [ok] at no
     split at accepted <;> cases accepted
     · rename_i isOpen
@@ -278,34 +289,65 @@ theorem good_settled {view : View} (good : view.Good)
 It has a new trip,
 and no command on the bus is addressed to it.
 Used for the rule `doorResets`. -/
-theorem good_reset {view : View} (good : view.Good) :
+theorem good_reset {view : View} (good : view.Good)
+    (small : view.node.trip < maxCount) :
     Good { view with node := view.node.reset } :=
   { good with
     bolt := fun _ => .inl rfl
     closed := by
       intro eq
       cases eq
-    commandTrip := fun command mem here =>
-      Nat.le_succ_of_le (good.commandTrip command mem here)
-    linkTrip := fun trip eq =>
-      Nat.le_succ_of_le (good.linkTrip trip eq)
-    statusTrip := fun status mem here =>
-      Nat.le_succ_of_le (good.statusTrip status mem here)
+    commandTrip := fun command mem here => by
+      have := good.commandTrip command mem here
+      have := toNat_succ small
+      show command.dest.trip ≤ view.node.trip + 1
+      uomega
+    linkTrip := fun trip eq => by
+      have := good.linkTrip trip eq
+      have := toNat_succ small
+      show trip ≤ view.node.trip + 1
+      uomega
+    statusTrip := fun status mem here => by
+      have := good.statusTrip status mem here
+      have := toNat_succ small
+      show status.sender.trip ≤ view.node.trip + 1
+      uomega
     last := by
       intro number eq
       cases eq
     safe := by
       intro trusted
       obtain ⟨latched, _, _⟩ := good.safe trusted
-      refine ⟨latched, rfl, ?_⟩
+      refine ⟨latched, rfl, .inr ?_⟩
       intro command mem _
       refine Bool.eq_false_iff.mpr fun again => ?_
       obtain ⟨dest, _⟩ := accepts_iff.mp again
       have bound :=
         good.commandTrip command mem (by rw [dest])
       rw [dest] at bound
+      have := toNat_succ small
       have : view.node.trip + 1 ≤ view.node.trip := bound
-      omega
+      uomega
+  }
+
+/-- A door node refuses to start at the maximum trip.
+Its outputs are off, it keeps its trip,
+and a halted node refuses every command.
+Used for the rule `doorHalts`. -/
+theorem good_halt {view : View} (good : view.Good) :
+    Good { view with node := view.node.halt } :=
+  { good with
+    bolt := fun _ => .inl rfl
+    closed := by
+      intro eq
+      cases eq
+    last := by
+      intro number eq
+      cases eq
+    safe := by
+      intro trusted
+      obtain ⟨latched, _, _⟩ := good.safe trusted
+      exact ⟨latched, rfl, .inl rfl⟩
   }
 
 /-- The bolt returns.
@@ -378,8 +420,9 @@ so trust can only come from what CC believed before,
 and CC drops that when the command is "open".
 Used in `inv_ccSends`. -/
 theorem good_sendHere {view : View} (good : view.Good)
-    {action : Action} {trip : Nat}
+    {action : Action} {trip : UInt32}
     {commands : List Command}
+    (small : view.counter < maxCount)
     (known : view.link.trip = some trip)
     (added : ∀ command ∈ commands,
       command =
@@ -410,20 +453,21 @@ theorem good_sendHere {view : View} (good : view.Good)
           (⟨view.ccTrip, view.counter + 1⟩ : Number)
             = number := by
         simpa using eq
-      exact ⟨rfl, Nat.le_refl _⟩
+      exact ⟨rfl, UInt32.le_refl _⟩
     covered := by
       intro command mem here
       rcases added command mem with rfl | old
-      · exact .inr ⟨_, rfl, rfl, Nat.le_refl _⟩
+      · exact .inr ⟨_, rfl, rfl, UInt32.le_refl _⟩
       · rcases good.covered command old here with
           earlier | ⟨number, eq, trip, counter⟩
         · exact .inl earlier
         · have bound := (good.sent number eq).2
-          exact .inr ⟨_, rfl, trip, by simp; omega⟩
+          have := toNat_succ small
+          exact .inr ⟨_, rfl, trip, by simp only; uomega⟩
     last := fun number eq =>
-      Number.issued_next (good.last number eq)
+      Number.issued_next small (good.last number eq)
     echo := fun status mem here number eq =>
-      Number.issued_next
+      Number.issued_next small
         (good.echo status mem here number eq)
     safe := by
       intro trusted
@@ -441,13 +485,17 @@ theorem good_sendHere {view : View} (good : view.Good)
         obtain ⟨latched, off, noOpen⟩ :=
           good.safe (.inl still.1)
         refine ⟨latched, off, ?_⟩
+        rcases noOpen with halted | noOpen
+        · exact .inl halted
+        refine .inr ?_
         intro command mem isOpen
         rcases added command mem with rfl | old
         · exact absurd isOpen still.2
         · exact noOpen command old isOpen
       · have issued := good.echo status mem here _ echo
-        simp [Number.issued] at issued
-        omega
+        have := toNat_succ small
+        simp only [Number.issued] at issued
+        uomega
   }
 
 /-- CC sends a command to another node.
@@ -456,6 +504,7 @@ since the address is not its own.
 Used in `inv_ccSends`. -/
 theorem good_sendElsewhere {view : View}
     (good : view.Good) {commands : List Command}
+    (small : view.counter < maxCount)
     (added : ∀ command ∈ commands,
       command.dest.node ≠ view.id
         ∨ command ∈ view.commands) :
@@ -469,23 +518,29 @@ theorem good_sendElsewhere {view : View}
       rcases added command mem with other | old
       · exact absurd here other
       · exact good.commandTrip command old here
-    sent := fun number eq =>
-      ⟨ (good.sent number eq).1
-      , Nat.le_succ_of_le (good.sent number eq).2 ⟩
+    sent := fun number eq => by
+      have := toNat_succ small
+      have := (good.sent number eq).2
+      exact ⟨(good.sent number eq).1, by
+        show number.counter ≤ view.counter + 1
+        uomega⟩
     covered := by
       intro command mem here
       rcases added command mem with other | old
       · exact absurd here other
       · exact good.covered command old here
     last := fun number eq =>
-      Number.issued_next (good.last number eq)
+      Number.issued_next small (good.last number eq)
     echo := fun status mem here number eq =>
-      Number.issued_next
+      Number.issued_next small
         (good.echo status mem here number eq)
     safe := by
       intro trusted
       obtain ⟨latched, off, noOpen⟩ := good.safe trusted
       refine ⟨latched, off, ?_⟩
+      rcases noOpen with halted | noOpen
+      · exact .inl halted
+      refine .inr ?_
       intro command mem isOpen
       rcases added command mem with other | old
       · refine Bool.eq_false_iff.mpr fun again => other ?_
@@ -509,12 +564,12 @@ theorem good_hears {view : View} (good : view.Good)
       | none =>
         simp [Link.hear, known] at eq
         show trip ≤ view.node.trip
-        omega
+        uomega
       | some before =>
         have bound := good.linkTrip before known
-        simp [Link.hear, known] at eq
+        simp [Link.hear, known, UInt32.max_def] at eq
         show trip ≤ view.node.trip
-        omega
+        split at eq <;> uomega
     safe := by
       intro trusted
       apply good.safe
@@ -536,7 +591,8 @@ theorem good_hears {view : View} (good : view.Good)
 With no belief and no sent number
 it trusts nothing.
 Used in `inv_ccResets`. -/
-theorem good_ccResets {view : View} (good : view.Good) :
+theorem good_ccResets {view : View} (good : view.Good)
+    (small : view.ccTrip < maxCount) :
     Good
       { view with
         link := .blank
@@ -553,12 +609,13 @@ theorem good_ccResets {view : View} (good : view.Good) :
       intro command mem here
       left
       show command.number.trip < view.ccTrip + 1
+      have := toNat_succ small
       rcases good.covered command mem here with
-        earlier | ⟨_, _, trip, _⟩ <;> omega
+        earlier | ⟨_, _, trip, _⟩ <;> uomega
     last := fun number eq =>
-      Number.issued_reset (good.last number eq)
+      Number.issued_reset small (good.last number eq)
     echo := fun status mem here number eq =>
-      Number.issued_reset
+      Number.issued_reset small
         (good.echo status mem here number eq)
     safe := by
       intro trusted
@@ -613,7 +670,7 @@ theorem good_sync {view : View} (good : view.Good)
       rcases published status mem with old | current
       · exact good.statusTrip status old here
       · rw [current here]
-        exact Nat.le_refl _
+        exact UInt32.le_refl _
     echo := by
       intro status mem here number eq
       rcases published status mem with old | current
@@ -638,7 +695,7 @@ theorem good_sync {view : View} (good : view.Good)
             refine
               ⟨ good.closed closed
               , by rw [closed]; rfl
-              , ?_ ⟩
+              , .inr ?_ ⟩
             intro command commandMem _
             refine Bool.eq_false_iff.mpr fun again => ?_
             obtain ⟨dest, newer⟩ := accepts_iff.mp again
@@ -654,10 +711,10 @@ theorem good_sync {view : View} (good : view.Good)
               have bound := good.sent number sent
               rcases good.covered command commandMem here
                 with earlier | ⟨other, eq, same, below⟩
-              · omega
+              · uomega
               · rw [sent] at eq
                 cases eq
-                omega
+                uomega
       obtain ⟨latched, off, noOpen⟩ := safe
       refine ⟨?_, off, noOpen⟩
       show body.latched = true

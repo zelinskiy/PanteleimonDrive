@@ -3,10 +3,14 @@ import Bay.Protocol
 namespace Bay
 
 structure DoorNode where
-  trip : Nat
+  trip : UInt32
   last : Option Number
   settling : Bool
   door : DoorState
+  /-- The node refused to start because its trip counter
+  is at the maximum.
+  It does nothing and keeps its lock coil off. -/
+  halted : Bool
   deriving DecidableEq, Hashable, Repr
 
 namespace DoorNode
@@ -16,10 +20,19 @@ def start : DoorNode :=
   , last := none
   , settling := true
   , door := .unknown
+  , halted := false
   }
 
+/-- The caller has to check `node.trip < maxCount`. -/
 def reset (node : DoorNode) : DoorNode :=
   { start with trip := node.trip + 1 }
+
+/-- The node refuses to start at the maximum trip.
+Its outputs are off, as after a reset,
+and it keeps the trip and stays halted for good.
+The caller has to check `maxCount ≤ node.trip`. -/
+def halt (node : DoorNode) : DoorNode :=
+  { start with trip := node.trip, halted := true }
 
 /-- One table step.
 The settle time starts again
@@ -65,18 +78,33 @@ def status (node : DoorNode) (id : NodeId) : Status :=
 end DoorNode
 
 structure DriveNode where
-  trip : Nat
+  trip : UInt32
   last : Option Number
   permit : Bool
+  /-- The node refused to start because its trip counter
+  is at the maximum.
+  It does nothing and gives no drive permit. -/
+  halted : Bool
   deriving DecidableEq, Hashable, Repr
 
 namespace DriveNode
 
 def start : DriveNode :=
-  { trip := 1, last := none, permit := false }
+  { trip := 1
+  , last := none
+  , permit := false
+  , halted := false
+  }
 
+/-- The caller has to check `node.trip < maxCount`. -/
 def reset (node : DriveNode) : DriveNode :=
   { start with trip := node.trip + 1 }
+
+/-- The node refuses to start at the maximum trip.
+The drive permit is off, and the node stays halted.
+The caller has to check `maxCount ≤ node.trip`. -/
+def halt (node : DriveNode) : DriveNode :=
+  { start with trip := node.trip, halted := true }
 
 def receive (node : DriveNode) (command : Command)
     : Option DriveNode :=

@@ -139,7 +139,8 @@ theorem send_spec
     {cc next : CC} {id : NodeId} {action : Action}
     {command : Command}
     (sent : cc.send id action = some (next, command)) :
-    ∃ link trip,
+    cc.counter < maxCount
+      ∧ ∃ link trip,
       cc.link? id = some link
         ∧ link.trip = some trip
         ∧ command =
@@ -155,8 +156,14 @@ theorem send_spec
                 then .nothing
                 else link.belief } := by
   simp [send, Option.bind_eq_some_iff] at sent
-  obtain ⟨link, there, trip, known, _, rfl, rfl⟩ := sent
-  exact ⟨link, trip, there, known, rfl, rfl⟩
+  obtain
+    ⟨link, there, trip, known, _, ⟨_, room⟩, rfl, rfl⟩
+    := sent
+  have small : cc.counter < maxCount := by
+    by_cases yes : cc.counter < maxCount
+    · exact yes
+    · simp [guard, yes] at room
+  exact ⟨small, link, trip, there, known, rfl, rfl⟩
 
 end CC
 
@@ -293,16 +300,24 @@ theorem statusOf_spec
     status.sender.node = id
       ∧ ∀ node, state.doorNode? id = some node →
         status = node.status id := by
-  cases id <;>
-    simp [statusOf, doorNode?, DriveNode.status] at eq ⊢
-  · exact eq ▸ ⟨rfl, rfl⟩
-  · obtain ⟨node, found, rfl⟩ := eq
-    refine ⟨rfl, ?_⟩
-    intro other again
-    rw [found] at again
-    cases again
-    rfl
-  · exact eq ▸ rfl
+  cases id with
+  | pixhawk =>
+    simp only [statusOf] at eq
+    split at eq
+    · cases eq
+    · cases eq
+      simp [doorNode?, DriveNode.status]
+  | _ =>
+    simp only [statusOf, Option.bind_eq_some_iff] at eq
+    obtain ⟨node, found, eq⟩ := eq
+    split at eq
+    · cases eq
+    · cases eq
+      refine ⟨rfl, ?_⟩
+      intro other again
+      rw [found] at again
+      cases again
+      rfl
 
 /-- `sync` adds only the current status of each node. -/
 def Published (state : State) (statuses : List Status)

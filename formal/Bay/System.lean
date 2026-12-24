@@ -90,8 +90,12 @@ def setDoorNode (state : State) (id : NodeId)
 
 def statusOf (state : State) : NodeId → Option Status
   | .pixhawk =>
-    some (state.pixhawk.status !state.world.moving)
-  | id => (state.doorNode? id).map (·.status id)
+    if state.pixhawk.halted
+    then none
+    else some (state.pixhawk.status !state.world.moving)
+  | id =>
+    (state.doorNode? id).bind fun node =>
+      if node.halted then none else some (node.status id)
 
 /-- Runs after every step.
 A coil that is on pulls its bolt in.
@@ -140,23 +144,28 @@ def apply (state : State) (step : Step) : Option State :=
     some { state with cc, commands }
   | .ccReceives status => do
     guard (state.statuses.contains status)
+    guard (!state.cc.halted)
     some { state with cc := state.cc.receive status }
   | .nodeReceives command => do
     guard (state.commands.contains command)
     match command.dest.node with
     | .pixhawk => do
+      guard (!state.pixhawk.halted)
       let node ← state.pixhawk.receive command
       some { state with pixhawk := node }
     | id => do
       let node ← state.doorNode? id
+      guard (!node.halted)
       let node ← node.receive id command
       some (state.setDoorNode id node)
   | .nodeScans id => do
     let node ← state.doorNode? id
+    guard (!node.halted)
     let body ← state.world.door? id
     some (state.setDoorNode id (node.scan body.shut))
   | .timeout id => do
     let node ← state.doorNode? id
+    guard (!node.halted)
     guard (node.door.lockOn || node.door.motorOn)
     some (state.setDoorNode id node.timeout)
   -- Assumption:
@@ -165,6 +174,7 @@ def apply (state : State) (step : Step) : Option State :=
   | .lockSettled id => do
     let node ← state.doorNode? id
     let body ← state.world.door? id
+    guard (!node.halted)
     guard (node.settling && !body.boltFree)
     some (state.setDoorNode id node.settled)
   | .boltReturns id => do
@@ -196,12 +206,18 @@ def apply (state : State) (step : Step) : Option State :=
     let world := { state.world with moving := false }
     some { state with world }
   | .nodeResets .pixhawk =>
-    some { state with pixhawk := state.pixhawk.reset }
+    if state.pixhawk.trip < maxCount
+    then some { state with pixhawk := state.pixhawk.reset }
+    else some { state with pixhawk := state.pixhawk.halt }
   | .nodeResets id => do
     let node ← state.doorNode? id
-    some (state.setDoorNode id node.reset)
+    if node.trip < maxCount
+    then some (state.setDoorNode id node.reset)
+    else some (state.setDoorNode id node.halt)
   | .ccResets =>
-    some { state with cc := state.cc.reset }
+    if state.cc.trip < maxCount
+    then some { state with cc := state.cc.reset }
+    else some { state with cc := state.cc.halt }
 
 def candidates (state : State) : List Step :=
   let actions : List Action :=

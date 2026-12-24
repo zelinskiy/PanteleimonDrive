@@ -141,7 +141,7 @@ Two ideas make this safe on a bus that loses, repeats and delays messages:
 - **Every command has a growing number.** A node accepts only a number greater than the last accepted one, so an old command can never act after a newer one.
 - **Every status repeats the last accepted number.** CC trusts a status only if it carries the number of the last command CC sent to that node, so an old status can never pass for a fresh one.
 
-A node that resets gets a new address, and a CC that resets starts a higher range of numbers. Messages from before the reset are therefore recognised as old.
+A node that resets gets a new address, and a CC that resets starts a higher range of numbers. Messages from before the reset are therefore recognised as old. A trip counter is never increased at its maximum: a reset there leaves the module halted, with lock and motor off, and it needs service.
 
 The actions are open, close and confirm for a door, and allow, revoke and confirm for the Pixhawk. Confirm moves nothing: it only asks for a fresh status.
 
@@ -214,4 +214,4 @@ The key invariant behind P1: if CC trusts that a door is closed, the door is lat
 - Settle time of the real lock after a pulse, to be measured
 - A watchdog in the firmware, which assumption 10 needs
 - Reading PRESENT for each slot in the next schematic revision, which would remove assumption 4
-- Message layout on DroneCAN, since the fields do not fit one 8-byte CAN frame, and the width of the counters
+- Message layout on DroneCAN, since the fields do not fit one 8-byte CAN frame, and the layout of the 32-bit counters

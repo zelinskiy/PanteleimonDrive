@@ -1,5 +1,5 @@
 name = "bay"
-defaultTargets = ["Bay", "bay"]
+defaultTargets = ["Bay", "bay", "gen"]
 
 [[lean_lib]]
 name = "Bay"
@@ -8,3 +8,7 @@ globs = ["Bay.+"]
 [[lean_exe]]
 name = "bay"
 root = "Main"
+
+[[lean_exe]]
+name = "gen"
+root = "Gen"

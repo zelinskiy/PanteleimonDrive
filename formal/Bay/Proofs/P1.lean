@@ -126,7 +126,7 @@ theorem inv_ccSends
         cc
         commands :=
           insertSorted command state.commands } := by
-  obtain ⟨link, trip, known, tripKnown, rfl, rfl⟩ :=
+  obtain ⟨small, link, trip, known, tripKnown, rfl, rfl⟩ :=
     CC.send_spec sent
   refine
     ⟨ inv.bodies
@@ -149,11 +149,11 @@ theorem inv_ccSends
     cases known'
     exact
       View.good_sendHere (inv.at found there known)
-        tripKnown (fun _ mem => mem_insertSorted mem)
+        small tripKnown (fun _ mem => mem_insertSorted mem)
   · rw [CC.link?_setLink_ne same] at known'
     refine
       View.good_sendElsewhere (inv.at found there known')
-        (fun _ mem => ?_)
+        small (fun _ mem => ?_)
     rcases mem_insertSorted mem with rfl | old
     · exact .inl (fun eq => same eq.symm)
     · exact .inr old
@@ -201,7 +201,8 @@ The links of all doors become blank at once,
 so every door needs `good_ccResets`. -/
 theorem inv_ccResets
     {lockers : Nat} {state : State}
-    (inv : Inv lockers state) :
+    (inv : Inv lockers state)
+    (small : state.cc.trip < maxCount) :
     Inv lockers { state with cc := state.cc.reset } := by
   refine
     ⟨ inv.bodies
@@ -231,7 +232,29 @@ theorem inv_ccResets
         , _, List.getElem?_eq_getElem known'.1 ⟩
     | pixhawk => simp [State.doorNode?] at found
   obtain ⟨rfl, link, known⟩ := blank
-  exact View.good_ccResets (inv.at found there known)
+  exact
+    View.good_ccResets (inv.at found there known) small
+
+/-- CC halts.
+It keeps what it remembers and only stops,
+so every view stays as it was. -/
+theorem inv_ccHalts
+    {lockers : Nat} {state : State}
+    (inv : Inv lockers state) :
+    Inv lockers { state with cc := state.cc.halt } := by
+  refine
+    ⟨ inv.bodies
+    , inv.nodes
+    , by simpa [CC.halt] using inv.links
+    , ?_ ⟩
+  intro id view eq
+  have same :
+      ({ state with cc := state.cc.halt } : State).view? id
+        = state.view? id := by
+    cases id <;>
+      simp [State.view?, State.doorNode?, CC.halt, CC.link?]
+  rw [same] at eq
+  exact inv.good id view eq
 
 /-- `sync` keeps the invariant.
 Every rule ends with `sync`,
@@ -319,22 +342,24 @@ theorem inv_trans
     Inv lockers next := by
   cases trans with
   | ccSends sent => exact inv_sync (inv_ccSends inv sent)
-  | ccReceives mem =>
+  | ccReceives mem _ =>
     exact inv_sync (inv_ccReceives inv mem)
+  | ccHalts _ => exact inv_sync (inv_ccHalts inv)
   -- These four steps touch no door and no message.
   | driveReceives
   | roverStarts
   | roverStops
-  | driveResets =>
+  | driveResets _
+  | driveHalts _ =>
     refine inv_sync ⟨inv.bodies, inv.nodes, inv.links, ?_⟩
     exact inv.good
-  | doorReceives mem found accepted =>
+  | doorReceives mem found live accepted =>
     refine inv_sync (inv_setDoorNode inv found ?_)
     intro body link there known
     exact
       View.good_receive (inv.at found there known)
-        mem accepted
-  | nodeScans found there =>
+        mem live accepted
+  | nodeScans found _ there =>
     refine inv_sync (inv_setDoorNode inv found ?_)
     intro body link there' known
     obtain rfl := Option.some.inj (there.symm.trans there')
@@ -343,7 +368,7 @@ theorem inv_trans
     refine inv_sync (inv_setDoorNode inv found ?_)
     intro body link there known
     exact View.good_timeout (inv.at found there known)
-  | lockSettled found there _ returned =>
+  | lockSettled found _ there _ returned =>
     refine inv_sync (inv_setDoorNode inv found ?_)
     intro body link there' known
     obtain rfl := Option.some.inj (there.symm.trans there')
@@ -363,11 +388,16 @@ theorem inv_trans
     intro node link found known
     exact
       View.good_doorShuts (inv.at found there known) isOpen
-  | doorResets found =>
+  | doorResets found small =>
     refine inv_sync (inv_setDoorNode inv found ?_)
     intro body link there known
-    exact View.good_reset (inv.at found there known)
-  | ccResets => exact inv_sync (inv_ccResets inv)
+    exact View.good_reset (inv.at found there known) small
+  | ccResets small =>
+    exact inv_sync (inv_ccResets inv small)
+  | doorHalts found _ =>
+    refine inv_sync (inv_setDoorNode inv found ?_)
+    intro body link there known
+    exact View.good_halt (inv.at found there known)
 
 /-- The invariant holds in every reachable state.
 Induction over the run:

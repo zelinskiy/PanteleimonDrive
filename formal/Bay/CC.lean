@@ -27,7 +27,7 @@ def Action.undermines : Action → Belief → Bool
 
 /-- What CC remembers about one node. -/
 structure Link where
-  trip : Option Nat
+  trip : Option UInt32
   sent : Option Number
   belief : Belief
   deriving DecidableEq, Hashable, Repr
@@ -36,11 +36,15 @@ def Link.blank : Link :=
   { trip := none, sent := none, belief := .nothing }
 
 structure CC where
-  trip : Nat
-  counter : Nat
+  trip : UInt32
+  counter : UInt32
   hatch : Link
   lockers : List Link
   pixhawk : Link
+  /-- CC refused to start because its trip counter
+  is at the maximum.
+  It sends and receives nothing. -/
+  halted : Bool
   deriving DecidableEq, Hashable, Repr
 
 namespace CC
@@ -51,10 +55,19 @@ def start (lockers : Nat) : CC :=
   , hatch := .blank
   , lockers := List.replicate lockers .blank
   , pixhawk := .blank
+  , halted := false
   }
 
+/-- The caller has to check `cc.trip < maxCount`. -/
 def reset (cc : CC) : CC :=
   { start cc.lockers.length with trip := cc.trip + 1 }
+
+/-- CC refuses to start at the maximum trip.
+It keeps what it remembers, and sends and receives
+nothing from now on.
+The caller has to check `maxCount ≤ cc.trip`. -/
+def halt (cc : CC) : CC :=
+  { cc with halted := true }
 
 def link? (cc : CC) : NodeId → Option Link
   | .hatch => some cc.hatch
@@ -92,12 +105,14 @@ def allowed (cc : CC) : NodeId → Action → Bool
   | _, _ => false
 
 /-- `none` when CC does not know the address of the node
-yet or the action is not allowed. -/
+yet, the action is not allowed
+the counter is at its maximum or CC is halted. -/
 def send (cc : CC) (id : NodeId) (action : Action)
     : Option (CC × Command) := do
   let link ← cc.link? id
   let trip ← link.trip
   guard (cc.allowed id action)
+  guard (cc.counter < maxCount ∧ cc.halted = false)
   let number : Number :=
     { trip := cc.trip, counter := cc.counter + 1 }
   let belief :=

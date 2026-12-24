@@ -9,8 +9,8 @@ structure View where
   body : DoorBody
   /-- What CC remembers about this door. -/
   link : Link
-  ccTrip : Nat
-  counter : Nat
+  ccTrip : UInt32
+  counter : UInt32
   commands : List Command
   statuses : List Status
 
@@ -30,7 +30,7 @@ def State.view? (state : State) (id : NodeId)
 it is from an earlier trip of CC,
 or from this trip and not above the counter. -/
 def Number.issued (number : Number)
-    (ccTrip counter : Nat) : Prop :=
+    (ccTrip counter : UInt32) : Prop :=
   number.trip < ccTrip
     ∨ (number.trip = ccTrip
       ∧ number.counter ≤ counter)
@@ -49,14 +49,17 @@ def Trusted (view : View) : Prop :=
 
 /-- The door is latched, its lock coil is off,
 and the node would refuse
-every open command that is on the bus. -/
+every open command that is on the bus.
+A halted node refuses every command,
+whatever its number. -/
 def Safe (view : View) : Prop :=
   view.body.latched = true
     ∧ view.node.door.lockOn = false
-    ∧ ∀ command ∈ view.commands,
-      command.action = .openDoor →
-      accepts ⟨view.id, view.node.trip⟩
-        view.node.last command = false
+    ∧ (view.node.halted = true
+      ∨ ∀ command ∈ view.commands,
+        command.action = .openDoor →
+        accepts ⟨view.id, view.node.trip⟩
+          view.node.last command = false)
 
 /-- The invariant for one door.
 The last line is the goal:

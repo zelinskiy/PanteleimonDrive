@@ -101,7 +101,8 @@ def canonical (state : State) : State :=
     match inUse.lookup id with
     | some numbers =>
       let index := numbers.findIdx (· == number)
-      { trip := 0, counter := index + 1 }
+      { trip := 0
+        , counter := (index + 1).toUInt32 }
     | none => number
   let relink (id : NodeId) (link : Link) : Link :=
     { link with sent := link.sent.map (rank id) }
@@ -114,6 +115,7 @@ def canonical (state : State) : State :=
     , hatch := relink .hatch state.cc.hatch
     , lockers := lockerLinks
     , pixhawk := relink .pixhawk state.cc.pixhawk
+    , halted := state.cc.halted
     }
   let hatchLast := state.hatch.last.map (rank .hatch)
   let driveLast := state.pixhawk.last.map (rank .pixhawk)

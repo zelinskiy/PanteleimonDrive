@@ -9,8 +9,12 @@ open State
 `step` can happen in `state` and leads to `next`.
 The premises of a rule are the conditions of the step.
 Every rule ends with `sync`.
-A received command and a reset have two rules each:
-one for a door node and one for the Pixhawk. -/
+A received command has two rules:
+one for a door node and one for the Pixhawk.
+A reset has a rule for each of the door node,
+the Pixhawk and CC,
+and a second rule for each of them
+that halts it at the maximum trip. -/
 inductive Trans : State → Step → State → Prop where
   | ccSends
     {state : State} {id : NodeId} {action : Action}
@@ -24,6 +28,7 @@ inductive Trans : State → Step → State → Prop where
   | ccReceives
     {state : State} {status : Status} :
     status ∈ state.statuses →
+    state.cc.halted = false →
     Trans state (.ccReceives status)
       (sync { state with cc := state.cc.receive status })
   | driveReceives
@@ -31,6 +36,7 @@ inductive Trans : State → Step → State → Prop where
     {next : DriveNode} :
     command ∈ state.commands →
     command.dest.node = .pixhawk →
+    state.pixhawk.halted = false →
     state.pixhawk.receive command = some next →
     Trans state (.nodeReceives command)
       (sync { state with pixhawk := next })
@@ -39,6 +45,7 @@ inductive Trans : State → Step → State → Prop where
     {node next : DoorNode} :
     command ∈ state.commands →
     state.doorNode? command.dest.node = some node →
+    node.halted = false →
     node.receive command.dest.node command = some next →
     Trans state (.nodeReceives command)
       (sync (state.setDoorNode command.dest.node next))
@@ -46,12 +53,14 @@ inductive Trans : State → Step → State → Prop where
     {state : State} {id : NodeId}
     {node : DoorNode} {body : DoorBody} :
     state.doorNode? id = some node →
+    node.halted = false →
     state.world.door? id = some body →
     Trans state (.nodeScans id)
       (sync (state.setDoorNode id (node.scan body.shut)))
   | timeout
     {state : State} {id : NodeId} {node : DoorNode} :
     state.doorNode? id = some node →
+    node.halted = false →
     node.door.lockOn = true ∨ node.door.motorOn = true →
     Trans state (.timeout id)
       (sync (state.setDoorNode id node.timeout))
@@ -59,6 +68,7 @@ inductive Trans : State → Step → State → Prop where
     {state : State} {id : NodeId}
     {node : DoorNode} {body : DoorBody} :
     state.doorNode? id = some node →
+    node.halted = false →
     state.world.door? id = some body →
     node.settling = true →
     body.boltFree = false →
@@ -115,17 +125,36 @@ inductive Trans : State → Step → State → Prop where
           world := { state.world with moving := false } })
   | driveResets
     {state : State} :
+    state.pixhawk.trip < maxCount →
     Trans state (.nodeResets .pixhawk)
       (sync { state with pixhawk := state.pixhawk.reset })
+  | driveHalts
+    {state : State} :
+    state.pixhawk.trip = maxCount →
+    Trans state (.nodeResets .pixhawk)
+      (sync { state with pixhawk := state.pixhawk.halt })
   | doorResets
     {state : State} {id : NodeId} {node : DoorNode} :
     state.doorNode? id = some node →
+    node.trip < maxCount →
     Trans state (.nodeResets id)
       (sync (state.setDoorNode id node.reset))
+  | doorHalts
+    {state : State} {id : NodeId} {node : DoorNode} :
+    state.doorNode? id = some node →
+    node.trip = maxCount →
+    Trans state (.nodeResets id)
+      (sync (state.setDoorNode id node.halt))
   | ccResets
     {state : State} :
+    state.cc.trip < maxCount →
     Trans state .ccResets
       (sync { state with cc := state.cc.reset })
+  | ccHalts
+    {state : State} :
+    state.cc.trip = maxCount →
+    Trans state .ccResets
+      (sync { state with cc := state.cc.halt })
 
 /-- Every state the system can get into,
 with any number of lockers. -/
@@ -166,7 +195,11 @@ theorem trans_iff_apply
       split
       · simp_all [State.doorNode?]
       · simp_all [guard_bind]
-    | doorResets found =>
+    | doorResets found small =>
+      rename_i id node
+      cases id <;>
+        simp_all [State.apply, State.doorNode?]
+    | doorHalts found full =>
       rename_i id node
       cases id <;>
         simp_all [State.apply, State.doorNode?]
@@ -182,27 +215,33 @@ theorem trans_iff_apply
       obtain ⟨cc, command, sent, rfl⟩ := eq
       exact .ccSends sent
     case ccReceives =>
-      obtain ⟨mem, rfl⟩ := eq
-      exact .ccReceives mem
+      obtain ⟨_, ⟨mem, live, rfl⟩, rfl⟩ := eq
+      exact .ccReceives mem live
     case nodeReceives =>
       obtain ⟨moved, ⟨mem, eq⟩, rfl⟩ := eq
       split at eq
       · rename_i dest
         simp [Option.bind_eq_some_iff] at eq
-        obtain ⟨node, accepted, rfl⟩ := eq
-        exact .driveReceives mem dest accepted
+        obtain ⟨live, node, accepted, rfl⟩ := eq
+        exact .driveReceives mem dest live accepted
       · simp [Option.bind_eq_some_iff] at eq
-        obtain ⟨node, found, next, accepted, rfl⟩ := eq
-        exact .doorReceives mem found accepted
+        obtain
+          ⟨node, found, live, next, accepted, rfl⟩ := eq
+        exact .doorReceives mem found live accepted
     case nodeScans =>
-      obtain ⟨node, found, body, there, rfl⟩ := eq
-      exact .nodeScans found there
+      obtain
+        ⟨node, found, _, ⟨live, body, there, rfl⟩, rfl⟩ :=
+        eq
+      exact .nodeScans found live there
     case timeout =>
-      obtain ⟨node, found, on, rfl⟩ := eq
-      exact .timeout found on
+      obtain
+        ⟨node, found, _, ⟨live, on, rfl⟩, rfl⟩ := eq
+      exact .timeout found live on
     case lockSettled =>
-      obtain ⟨node, found, body, there, guard, rfl⟩ := eq
-      exact .lockSettled found there guard.1 guard.2
+      obtain
+        ⟨ node, found, body, there, _
+        , ⟨live, guard, rfl⟩, rfl ⟩ := eq
+      exact .lockSettled found live there guard.1 guard.2
     case boltReturns =>
       obtain ⟨node, found, body, there, guard, rfl⟩ := eq
       exact .boltReturns found there guard.1 guard.2
@@ -220,15 +259,34 @@ theorem trans_iff_apply
       exact .roverStops moving
     case nodeResets id =>
       obtain ⟨moved, eq, rfl⟩ := eq
-      cases id <;> simp [Option.bind_eq_some_iff] at eq
-      case pixhawk =>
-        subst eq
-        exact .driveResets
-      all_goals
-        obtain ⟨node, found, rfl⟩ := eq
-        exact .doorResets found
+      cases id with
+      | pixhawk =>
+        by_cases small : state.pixhawk.trip < maxCount
+        · simp [small] at eq
+          subst eq
+          exact .driveResets small
+        · simp [small] at eq
+          subst eq
+          exact .driveHalts (eq_maxCount_of_not_lt small)
+      | _ =>
+        simp [Option.bind_eq_some_iff] at eq
+        obtain ⟨node, found, eq⟩ := eq
+        by_cases small : node.trip < maxCount
+        · simp [small] at eq
+          subst eq
+          exact .doorResets found small
+        · simp [small] at eq
+          subst eq
+          exact
+            .doorHalts found (eq_maxCount_of_not_lt small)
     case ccResets =>
-      subst eq
-      exact .ccResets
+      obtain ⟨moved, eq, rfl⟩ := eq
+      by_cases small : state.cc.trip < maxCount
+      · simp [small] at eq
+        subst eq
+        exact .ccResets small
+      · simp [small] at eq
+        subst eq
+        exact .ccHalts (eq_maxCount_of_not_lt small)
 
 end Bay
