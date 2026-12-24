@@ -1,5 +1,5 @@
 name = "bay"
-defaultTargets = ["bay"]
+defaultTargets = ["Bay", "bay"]
 
 [[lean_lib]]
 name = "Bay"

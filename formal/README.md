@@ -2,7 +2,7 @@
 
 A Lean 4 model of the rover cargo bay (hatch, lockers, companion computer, Pixhawk) and, later, the proofs of its safety properties.
 
-Status: a first slice of the model runs and is searched for errors (step 3 of the roadmap). There are no proofs, no generated tables and no C code yet.
+Status: a first slice of the model runs and is searched for errors (step 3 of the roadmap). P1 is proved for this slice, for any number of lockers. P2 and P3 are not proved yet. There are no generated tables and no C code yet.
 
 ## Documents
 
@@ -26,6 +26,11 @@ Plain Lean 4 without Mathlib. The version is pinned in `lean-toolchain`.
 | `Bay/System.lean` | The whole state, the list of steps, what each step does |
 | `Bay/Props.lean` | P1, P2 and P3 as functions that check one state |
 | `Bay/Search.lean` | The search over all orders of steps, and the delivery scenario |
+| `Bay/Semantics.lean` | The steps as inference rules (`Trans`), the reachable states (`Reachable`), and the proof that the rules agree with `apply` in `Bay/System.lean` |
+| `Bay/Invariant.lean` | The invariant behind P1 |
+| `Bay/Proofs/Frame.lean` | Small facts about lists, `sync` and the setters |
+| `Bay/Proofs/Local.lean` | Each kind of change keeps the invariant of one door |
+| `Bay/Proofs/P1.lean` | Every rule keeps the invariant of the whole system, and the theorem `p1_holds` |
 | `Main.lean` | The command-line program |
 
 ## Run
@@ -70,9 +75,32 @@ lake exe bay around 6 2 1
 
 The arguments of `all` are lockers, undelivered commands and resets. The arguments of `around` are steps, undelivered commands and resets.
 
+## Proofs
+
+The steps of the model are also written as inference rules. `Trans state step next` in `Bay/Semantics.lean` has one rule for each kind of step, and `Reachable lockers state` is every state the system can get into with that number of lockers.
+
+Proved for any number of lockers and for runs of any length, with any number of commands and resets:
+
+- `trans_iff_apply`: the rules allow exactly the steps that the function `apply` allows, so the search and the proofs speak about the same system.
+- `p1_holds`: P1 holds in every reachable state.
+
+P1 alone does not survive a step, so the proof goes through a stronger statement, the invariant in `Bay/Invariant.lean`. Its main line: if CC trusts that a door is closed, or a status on the bus would make it trust so, then the door is latched, its lock coil is off, and the node would refuse every open command that is on the bus.
+
+Lean checks the proofs when the project is built:
+
+```
+lake build
+```
+
+The build fails if a proof is wrong or incomplete. The proofs contain no `sorry` and use only the three standard axioms of Lean (`propext`, `Classical.choice`, `Quot.sound`).
+
+The theorem is about the model, with everything listed under "What this slice leaves out". The assumptions about the hardware are part of the rules: for example, a shut door opens only while its bolt is pulled in.
+
+Not proved yet: P1 for the Pixhawk, P2 and P3.
+
 ## What is checked
 
-- **P1.** If CC trusts that a door is closed, the door is latched and its lock coil is off.
+- **P1.** If CC trusts that a door is closed, the door is latched and its lock coil is off. Also proved, see above.
 - **P1 for the Pixhawk.** If CC trusts that the rover is stopped, the permit is revoked and the rover stands. This check is not in the document yet.
 - **P2.** If the rover moves or has a drive permit, the hatch and every locker are latched.
 - **P3.** If the hatch motor runs, every locker is latched.
@@ -89,8 +117,8 @@ Compared with [docs/cargo-bay-model.md](docs/cargo-bay-model.md):
 
 ## Limits of the search
 
-- The search is not a proof. It covers every run within its limits and nothing beyond them.
-- All runs with two lockers do not fit in memory with this simple search: it was stopped at 6.7 GB. Two lockers are covered only around the delivery.
+- The search is not a proof. It covers every run within its limits and nothing beyond them. For P1 the proof removes these limits.
+- The search over all runs with two lockers did not finish: it was stopped after 14 minutes at 6.7 GB, and the number of states is not known. Two lockers are covered only around the delivery.
 - To keep the number of states small, `Bay/Search.lean` drops messages that can never matter again and renumbers the rest. The reasons are given in the comments there and are not proved. They rely on three rules of the protocol: a status is trusted only if it echoes the last number sent, an address contains the trip counter, and numbers only grow. A change to one of these rules must be tested with the reduction switched off.
 
 The search itself was checked on 2026-12-24 with ten deliberately broken rules, for example "CC keeps trusting closed after it sends open" and "the hatch may close while a locker is not confirmed". Each one was reported as a violation. Two of them touch the rules named above and were caught only with the reduction switched off.

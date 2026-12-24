@@ -100,7 +100,7 @@ def statusOf (state : State) : NodeId → Option Status
 -- so the model allows more behaviour than the hardware,
 -- never less:
 -- delivery is not forced.
-private def sync (state : State) : State :=
+def sync (state : State) : State :=
   let world :=
     state.doorIds.foldl (init := state.world)
       fun world id =>
