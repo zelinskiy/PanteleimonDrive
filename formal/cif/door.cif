@@ -1,0 +1,126 @@
+// Stage 1: one door (hatch and lockers use the same mechanism).
+// Two automata in a row: debounce, then door. Source: formal/docs/cargo-bay-model.md.
+// No bus, no CC, no counters, no numbers, no time.
+
+// Environment inputs: the user clicks them in the SVG.
+uncontrollable raw_closed, raw_open;   // raw sensor reading
+uncontrollable settle_done;            // lock settle time has passed
+uncontrollable timeout;                // door node timeout
+uncontrollable reset;                  // node reset, everything goes to Unknown
+uncontrollable cmd_open, cmd_close;    // commands from CC
+
+// Fired by the debounce state: the door reads the debounced level every cycle.
+uncontrollable sensor_closed, sensor_open;
+
+automaton debounce:
+  // True after a reset and after every lock pulse until settle_done.
+  disc bool settling = true;
+
+  alg string level = if Closed: "closed" elif Open: "open" else "unknown" end;
+
+  location Unknown:
+    initial;
+    // Closed is not reported while settling.
+    edge raw_closed when not settling goto Closed;
+    edge raw_closed when settling;
+    edge raw_open goto Open;
+    edge settle_done do settling := false;
+    edge cmd_open do if door.pulse: settling := true end;
+    edge cmd_close;
+    edge timeout;
+    edge reset do settling := true;
+
+  location Closed:
+    edge raw_closed;
+    edge raw_open goto Open;
+    edge sensor_closed;
+    edge settle_done do settling := false;
+    // A lock pulse invalidates the Closed level.
+    edge cmd_open when door.pulse do settling := true goto Unknown;
+    edge cmd_open when not door.pulse;
+    edge cmd_close;
+    edge timeout;
+    edge reset do settling := true goto Unknown;
+
+  location Open:
+    edge raw_closed when not settling goto Closed;
+    edge raw_closed when settling goto Unknown;
+    edge raw_open;
+    edge sensor_open;
+    edge settle_done do settling := false;
+    edge cmd_open do if door.pulse: settling := true end;
+    edge cmd_close;
+    // Releasing ended by timeout: back to Unknown.
+    edge timeout when door.Releasing goto Unknown;
+    edge timeout when not door.Releasing;
+    edge reset do settling := true goto Unknown;
+end
+
+// Rows of the 5x5 table; a dash in the table is a self-loop (accepted, no change),
+// except for sensor_* which are simply disabled where the table has a dash.
+automaton door:
+  alg bool lock_coil = Releasing;   // output depends only on the state
+  alg bool motor     = Closing;
+  // True when cmd_open starts a new lock pulse (door enters Releasing).
+  alg bool pulse     = Closed or Closing or Unknown;
+  alg string st = if Closed: "Closed" elif Releasing: "Releasing" elif Open: "Open"
+                  elif Closing: "Closing" else "Unknown" end;
+
+  location Unknown:
+    initial;
+    edge cmd_open goto Releasing;
+    edge cmd_close goto Closing;
+    edge sensor_closed goto Closed;
+    edge sensor_open goto Open;
+    edge timeout;
+    edge reset;
+
+  location Closed:
+    edge cmd_open goto Releasing;
+    edge cmd_close;
+    edge sensor_open goto Unknown;
+    edge timeout;
+    edge reset goto Unknown;
+
+  location Releasing:
+    edge cmd_open;
+    edge cmd_close;
+    edge sensor_open goto Open;
+    edge timeout goto Unknown;
+    edge reset goto Unknown;
+
+  location Open:
+    edge cmd_open;
+    edge cmd_close goto Closing;
+    edge sensor_closed goto Closed;
+    edge timeout;
+    edge reset goto Unknown;
+
+  location Closing:
+    edge cmd_open goto Releasing;
+    edge cmd_close;
+    edge sensor_closed goto Closed;
+    edge timeout goto Unknown;
+    edge reset goto Unknown;
+end
+
+svgfile "door.svg";
+
+svgout id "t_door"     text value door.st;
+svgout id "t_debounce" text value debounce.level;
+svgout id "lamp_lock"  attr "fill" value if door.lock_coil: "#ffd400" else "#555555" end;
+svgout id "lamp_motor" attr "fill" value if door.motor: "#ffd400" else "#555555" end;
+svgout id "lamp_settle" attr "fill" value if debounce.settling: "#ffd400" else "#555555" end;
+svgout id "lamp_level" attr "fill" value
+  if debounce.Closed: "#2ecc40" elif debounce.Open: "#0074d9" else "#555555" end;
+svgout id "door_panel" attr "fill" value
+  if door.Closed: "#2ecc40" elif door.Open: "#0074d9" elif door.Releasing: "#ffd400"
+  elif door.Closing: "#ff851b" else "#aaaaaa" end;
+
+svgin id "btn_raw_closed"  event raw_closed;
+svgin id "btn_raw_open"    event raw_open;
+svgin id "btn_settle_done" event settle_done;
+svgin id "btn_timeout"     event timeout;
+svgin id "btn_reset"       event reset;
+svgin id "btn_cmd_open"    event cmd_open;
+svgin id "btn_cmd_close"   event cmd_close;
