@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Client/RenodeExternalControl.Client.csproj" />
+  <Project Path="Demo/RenodeExternalControl.Demo.csproj" />
+  <Project Path="PackageCheck/RenodeExternalControl.PackageCheck.csproj" />
+</Solution>
